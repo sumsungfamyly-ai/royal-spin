@@ -3,10 +3,11 @@ import { get, set, setex, del, sadd, srem, smembers, mget, incr, lock, once } fr
 import { verify, tg } from '../lib/tg.js';
 import { getSettings } from '../lib/settings.js';
 import { SHOP, SHOP_CATS } from '../lib/shop.js';
-import { BG, bbTray, bbMultE, BB_CAP } from '../lib/board.js';
+import { BG, bbTray } from '../lib/board.js';
 import { BUILD } from '../lib/version.js';
 import { START as ELO0, league, eloPair } from '../lib/elo.js';
 import { botIdentity } from '../lib/names.js';
+import { TGAMES, MIN_P, MAX_P, IDLE_MS, OPEN_TTL, shuffle, mkRound, roundLabel, winnerOf, roundDone, prizeOf } from '../lib/tour.js';
 import { cleanText, botReply, botFinish, botGreet, KEEP } from '../lib/chat.js';
 const MMW = Number(process.env.MM_WAIT_MS) || 10000;
 
@@ -22,11 +23,44 @@ const nextDay = () => { const n = new Date(); return Date.UTC(n.getUTCFullYear()
 const STREAK = [1, 1.5, 2, 2.5, 3, 4, 5];
 const BONUS_CD = 22 * 36e5, STREAK_WIN = 46 * 36e5;
 const effStreak = (p, now) => (p.bonusAt && now - p.bonusAt <= STREAK_WIN ? p.streak : 0);
-const QUESTS = [
-  { id: 'g10', t: 'Сыграй 10 раундов', k: 'games', n: 10, r: 150 },
-  { id: 'w3', t: 'Выиграй 3 раза', k: 'wins', n: 3, r: 250 },
-  { id: 'b1000', t: 'Поставь суммарно 1000 фишек', k: 'bet', n: 1000, r: 200 },
+/* ---- ежедневные задания: каждый день новый набор из 5 (2 лёгких, 2 средних, 1 сложное) + сундук за все ---- */
+const sumK = (o, ks) => ks.reduce((t, k) => t + ((o && o[k]) || 0), 0);
+const PVP = ['duel', 'durak', 'checkers', 'connect4', 'coblast', 'comines'];
+const QPOOL = [
+  { id: 'g5', f: 'games', tier: 0, t: '🎲 Сыграй 5 раундов', n: 5, r: 120, v: q => q.games },
+  { id: 'b500', f: 'bet', tier: 0, t: '🪙 Поставь суммарно 500 фишек', n: 500, r: 120, v: q => q.bet },
+  { id: 'w1', f: 'wins', tier: 0, t: '🏆 Выиграй хотя бы раз', n: 1, r: 100, v: q => q.wins },
+  { id: 'sl5', f: 'slots', g: 'slots', tier: 0, t: '🎰 Слоты: 5 вращений', n: 5, r: 130, v: q => q.pg.slots || 0 },
+  { id: 'dc3', f: 'dice', g: 'dice', tier: 0, t: '🎲 Кости: 3 броска', n: 3, r: 120, v: q => q.pg.dice || 0 },
+  { id: 'fl3', f: 'flip', g: 'flip', tier: 0, t: '🪙 Монетка: 3 подбрасывания', n: 3, r: 120, v: q => q.pg.flip || 0 },
+  { id: 'rl3', f: 'roulette', g: 'roulette', tier: 0, t: '🎡 Рулетка: 3 ставки', n: 3, r: 130, v: q => q.pg.roulette || 0 },
+  { id: 'g15', f: 'games', tier: 1, t: '🎲 Сыграй 15 раундов', n: 15, r: 250, v: q => q.games },
+  { id: 'w3', f: 'wins', tier: 1, t: '🏆 Выиграй 3 раза', n: 3, r: 250, v: q => q.wins },
+  { id: 'b2000', f: 'bet', tier: 1, t: '🪙 Поставь суммарно 2000 фишек', n: 2000, r: 250, v: q => q.bet },
+  { id: 'dk1', f: 'durak', g: 'durak', tier: 1, t: '🃏 Сыграй партию в Дурака', n: 1, r: 220, v: q => q.pg.durak || 0 },
+  { id: 'bd1', f: 'board', g: 'checkers', tier: 1, t: '♟️ Сыграй в шашки или «4 в ряд»', n: 1, r: 220, v: q => sumK(q.pg, ['checkers', 'connect4']) },
+  { id: 'mx300', f: 'max', tier: 1, t: '💥 Выиграй за раунд от 300 фишек', n: 300, r: 260, v: q => q.max },
+  { id: 'bj3', f: 'bj', g: 'blackjack', tier: 1, t: '🃏 Блэкджек: 3 раздачи', n: 3, r: 220, v: q => q.pg.blackjack || 0 },
+  { id: 'w6', f: 'wins', tier: 2, t: '🏆 Выиграй 6 раз', n: 6, r: 450, v: q => q.wins },
+  { id: 'g30', f: 'games', tier: 2, t: '🎲 Сыграй 30 раундов', n: 30, r: 450, v: q => q.games },
+  { id: 'b6000', f: 'bet', tier: 2, t: '🪙 Поставь суммарно 6000 фишек', n: 6000, r: 480, v: q => q.bet },
+  { id: 'mx2000', f: 'max', tier: 2, t: '💎 Один выигрыш от 2000 фишек', n: 2000, r: 500, v: q => q.max },
+  { id: 'kind4', f: 'kinds', tier: 2, t: '🎮 Сыграй в 4 разные игры', n: 4, r: 420, v: q => Object.keys(q.pg).length },
+  { id: 'pvp3', f: 'pvp', tier: 2, t: '⚔️ Выиграй 3 раза против людей или бота в играх на двоих', n: 3, r: 500, v: q => sumK(q.pw, PVP) },
 ];
+const QCHEST = { id: 'chest', t: '🎁 Сундук дня: забери все награды', r: 400 };
+const seedOf = x => { let h = 2166136261; for (const c of x) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
+const prng = a0 => { let a = a0; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+const dailyTasks = (d, games = {}) => {
+  const r = prng(seedOf('q' + d)), used = new Set(), out = [];
+  for (const [tier, k] of [[0, 2], [1, 2], [2, 1]]) {
+    const pool = QPOOL.filter(x => x.tier === tier && (!x.g || games[x.g] !== false)).map(x => [r(), x]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
+    for (const x of pool) { if (out.filter(y => y.tier === tier).length >= k) break; if (used.has(x.f)) continue; used.add(x.f); out.push(x); }
+  }
+  return out;
+};
+const newQ = d => ({ d, games: 0, wins: 0, bet: 0, done: [], pg: {}, pw: {}, max: 0 });
+const qfix = q => { q.pg ??= {}; q.pw ??= {}; q.max ??= 0; q.done ??= []; return q; };
 const ACH = [
   { id: 'first', t: '🏆 Первая победа', d: 'Выиграй раунд', n: 1, r: 100, k: p => p.wins },
   { id: 'g100', t: '🎲 Завсегдатай', d: 'Сыграй 100 раундов', n: 100, r: 500, k: p => p.games },
@@ -37,6 +71,8 @@ const ACH = [
   { id: 'duel5', t: '⚔️ Дуэлянт', d: 'Выиграй 5 дуэлей', n: 5, r: 500, k: p => p.duelWins || 0 },
   { id: 'lv5', t: '⭐ Пятый уровень', d: 'Достигни 5 уровня', n: 5, r: 700, k: p => lvl(p.xp) },
   { id: 'st7', t: '🔥 Неделя подряд', d: 'Серия входов 7 дней', n: 7, r: 1000, k: p => p.bestStreak || p.streak || 0 },
+  { id: 'tour1', t: '🏅 Чемпион турнира', d: 'Выиграй турнир игроков', n: 1, r: 800, k: p => p.tw || 0 },
+  { id: 'tour5', t: '👑 Король турниров', d: 'Выиграй 5 турниров', n: 5, r: 3000, k: p => p.tw || 0 },
   { id: 'ref3', t: '📣 Амбассадор', d: 'Пригласи 3 друзей', n: 3, r: 1500, k: p => p.refs || 0 },
 ];
 /* ---- ДУРАК (подкидной, 2 игрока, 36 карт): карта = масть*9 + (ранг-6) ---- */
@@ -102,12 +138,12 @@ function dView(m, role) {
     w: m.w, last: m.last, rev: m.rev, mv: m.mv, legal, bot: m.b === 'bot', bw: m.b === 'bot' && m.status === 'active' && m.turn === 'b' ? Math.max(0, (m.botAt || 0) - Date.now()) : 0 };
 }
 class E extends Error { constructor(m, c = 400) { super(m); this.code = c; } }
-const norm = p => { p.lb ??= { s: 'none' }; if (p.lastDay) { const t = Date.parse(p.lastDay + 'T12:00:00Z'); if (!p.bonusAt || t > p.bonusAt) p.bonusAt = t; delete p.lastDay; } p.bestStreak ??= p.streak || 0; p.dq ??= []; p.shop ??= { own: [], eq: {} }; p.bgq ??= []; p.notif ??= { on: true, last: 0 }; p.lvl ??= lvl(p.xp); p.q ??= { d: '', games: 0, wins: 0, bet: 0, done: [] }; p.ach ??= {}; p.hist ??= []; p.streak ??= 0; p.refs ??= 0; p.duelWins ??= 0; p.avatar ??= '😎'; p.bio ??= ''; p.xp ??= 0; p.biggest ??= 0; p.friends ??= []; p.reqIn ??= []; p.mq ??= []; return p; };
+const norm = p => { p.lb ??= { s: 'none' }; if (p.lastDay) { const t = Date.parse(p.lastDay + 'T12:00:00Z'); if (!p.bonusAt || t > p.bonusAt) p.bonusAt = t; delete p.lastDay; } p.bestStreak ??= p.streak || 0; p.dq ??= []; p.shop ??= { own: [], eq: {} }; p.bgq ??= []; p.notif ??= { on: true, last: 0 }; p.lvl ??= lvl(p.xp); p.q ??= { d: '', games: 0, wins: 0, bet: 0, done: [] }; p.ach ??= {}; p.hist ??= []; p.streak ??= 0; p.refs ??= 0; p.duelWins ??= 0; p.avatar ??= '😎'; p.bio ??= ''; p.xp ??= 0; p.biggest ??= 0; p.friends ??= []; p.reqIn ??= []; p.mq ??= []; p.tq ??= []; p.tw ??= 0; return p; };
 const pub = (p, up) => {
   const l = lvl(p.xp);
   return { id: String(p.id), nick: p.nick || p.name, avatar: p.avatar, bio: p.bio, balance: p.balance, level: l, xp: p.xp,
     xpFrom: 500 * (l - 1) ** 2, xpTo: 500 * l * l, wins: p.wins, games: p.games, biggest: p.biggest,
-    friends: p.friends.length, requests: p.reqIn.length, bonusIn: p.bonusAt ? Math.max(0, p.bonusAt + BONUS_CD - Date.now()) : 0, streak: effStreak(p, Date.now()), refs: p.refs, lvlUp: up || 0, eq: p.shop?.eq || {}, elo: p.elo || {}, eg: p.eg || {}, notif: p.notif?.on !== false, admin: ADMINS.includes(String(p.id)), lb: p.lb.s, lbNote: p.lb.note || '', lbAt: p.lb.t || 0, crash: !!p.crash, wheelIn: Math.max(0, (p.wheelAt || 0) + 864e5 - Date.now()) };
+    friends: p.friends.length, requests: p.reqIn.length, bonusIn: p.bonusAt ? Math.max(0, p.bonusAt + BONUS_CD - Date.now()) : 0, streak: effStreak(p, Date.now()), refs: p.refs, lvlUp: up || 0, tw: p.tw || 0, eq: p.shop?.eq || {}, elo: p.elo || {}, eg: p.eg || {}, notif: p.notif?.on !== false, admin: ADMINS.includes(String(p.id)), lb: p.lb.s, lbNote: p.lb.note || '', lbAt: p.lb.t || 0, crash: !!p.crash, wheelIn: Math.max(0, (p.wheelAt || 0) + 864e5 - Date.now()) };
 };
 const lite = (x, now) => ({ id: String(x.id), nick: x.nick || x.name, avatar: x.avatar || '😎', level: lvl(x.xp), online: now - (x.lastSeen || 0) < 120000 });
 const pickSym = sy => {
@@ -166,7 +202,7 @@ const PL = (r, e) => { const k = { low: [6, 2.5], mid: [40, 3], high: [260, 3.6]
 const BBS = [[[0,0]],[[0,0],[0,1]],[[0,0],[1,0]],[[0,0],[0,1],[0,2]],[[0,0],[1,0],[2,0]],[[0,0],[0,1],[1,0],[1,1]],[[0,0],[0,1],[0,2],[1,0],[1,1],[1,2],[2,0],[2,1],[2,2]],[[0,0],[1,0],[1,1]],[[0,0],[0,1],[1,0]],[[0,0],[0,1],[0,2],[0,3]],[[0,0],[1,0],[2,0],[3,0]],[[0,0],[0,1],[1,1]],[[0,1],[1,0],[1,1]],[[0,0],[1,0],[2,0],[2,1]],[[0,0],[0,1],[0,2],[1,0]]];
 const bbFits = (bd, s, x, y) => BBS[s].every(([r, c]) => { const R = y + r, C = x + c; return R >= 0 && R < 8 && C >= 0 && C < 8 && !bd[R * 8 + C]; });
 const bbAny = (bd, pcs) => pcs.some(s => s !== null && bd.some((_, i) => bbFits(bd, s, i % 8, (i / 8) | 0)));
-const bbMult = bbMultE;
+const bbMult = (sc, e) => Math.min(25, Math.floor(sc / 150 * (1 - e / 100) * 100) / 100);
 export default async function handler(req, res) {
   let lk = null, mlk = null; const pend = [], held = [];
   const relAll = async () => { const ks = [lk, mlk, ...held].filter(Boolean); lk = mlk = null; held.length = 0; await Promise.allSettled(ks.map(k => del(k))); };
@@ -226,19 +262,115 @@ export default async function handler(req, res) {
     };
     let lvlUp = 0;
     const track = (P, g, bet, win) => {
-      const d = P === p ? today() : (P.q.d || today()); if (P.q.d !== d) P.q = { d, games: 0, wins: 0, bet: 0, done: [] };
-      P.q.games++; P.q.bet += bet; if (win > bet) P.q.wins++;
+      const d = P === p ? today() : (P.q.d || today()); if (P.q.d !== d) P.q = newQ(d); qfix(P.q);
+      P.q.games++; P.q.bet += bet; P.q.pg[g] = (P.q.pg[g] || 0) + 1; if (win > bet) { P.q.wins++; P.q.pw[g] = (P.q.pw[g] || 0) + 1; P.q.max = Math.max(P.q.max, win); }
       P.hist = [{ g, b: bet, w: win, t: Date.now() }, ...P.hist].slice(0, 20);
       const L = lvl(P.xp); if (L > P.lvl) { P.balance += 100 * L; P.lvl = L; if (P === p) lvlUp = L; }
     };
     const info = () => {
-      const now = Date.now(), eff = effStreak(p, now), qd = p.q.d === today() ? p.q : { games: 0, wins: 0, bet: 0, done: [] }, left = p.bonusAt ? Math.max(0, p.bonusAt + BONUS_CD - now) : 0;
+      const now = Date.now(), eff = effStreak(p, now), qd = p.q.d === today() ? qfix(p.q) : newQ(today()), tasks = dailyTasks(today(), S.games), left = p.bonusAt ? Math.max(0, p.bonusAt + BONUS_CD - now) : 0;
       return {
         bonus: { streak: eff, can: left === 0, left, breaks: eff && p.bonusAt ? Math.max(0, p.bonusAt + STREAK_WIN - now) : 0, mults: STREAK, base: S.dailyBonus, next: Math.round(S.dailyBonus * STREAK[eff % 7]), best: p.bestStreak },
-        quests: QUESTS.map(q => ({ id: q.id, t: q.t, n: q.n, r: q.r, have: Math.min(qd[q.k], q.n), claimed: qd.done.includes(q.id) })),
+        quests: [...tasks.map(q => ({ id: q.id, t: q.t, n: q.n, r: q.r, have: Math.min(q.v(qd), q.n), claimed: qd.done.includes(q.id) })), { id: 'chest', t: QCHEST.t, n: tasks.length, r: QCHEST.r, have: tasks.filter(x => qd.done.includes(x.id)).length, claimed: qd.done.includes('chest') }],
         ach: ACH.map(x => ({ id: x.id, t: x.t, d: x.d, n: x.n, r: x.r, have: Math.min(x.k(p), x.n), claimed: !!p.ach[x.id] })),
       };
     };
+    /* ---- ТУРНИРЫ игроков (2-8 человек, олимпийская система) ---- */
+    const tKey = id => 'tour:' + id;
+    const tSave = T => (T.status === 'done' || T.status === 'cancel' ? setex(tKey(T.id), T, 7 * 864e5) : set(tKey(T.id), T));
+    const tLock = async id => { for (let i = 0; i < 10; i++) { if (await lock('tlock:' + id, 8)) { held.push('tlock:' + id); return; } await sleep(120); } throw new E('Турнир сейчас обновляется, попробуй ещё раз', 429); };
+    const tNotify = async items => {
+      const list = items.filter(x => x[0] && x[0] !== me); if (!list.length) return;
+      const us = await mget(list.map(x => 'user:' + x[0]));
+      await Promise.allSettled(list.map((x, i) => (us[i] && us[i].notif?.on !== false ? tg('sendMessage', { chat_id: x[0], text: x[1], reply_markup: { inline_keyboard: [[{ text: '🏆 Открыть турнир', web_app: { url: process.env.APP_URL || `https://${req.headers.host}` } }]] } }) : null)));
+    };
+    const tNm = (T, id) => (T.names[id] && T.names[id].n) || 'Игрок';
+    const tGame = async (T, mt) => {
+      const id = crypto.randomBytes(4).toString('hex'), now = Date.now();
+      if (T.game === 'durak') { const g = dNew(id, mt.a, mt.b, 0); g.tid = T.id; await set('durak:' + id, g); }
+      else { const E_ = BG[T.game]; await set('bg:' + id, { id, game: T.game, a: mt.a, b: mt.b, bet: 0, status: 'active', turn: 'a', w: null, rev: 1, t: now, mv: now, st: E_.init(S.edge, 0), tid: T.id }); }
+      mt.gid = id;
+    };
+    const tLaunch = async T => {
+      const ri = T.rounds.length - 1, r = T.rounds[ri], lab = roundLabel(r.n, ri), msgs = [];
+      for (const mt of r.matches) {
+        if (mt.bye || mt.w || mt.gid) continue;
+        await tGame(T, mt);
+        msgs.push([mt.a, `🏆 «${T.name}», ${lab}: твой матч готов! Соперник: ${tNm(T, mt.b)}. Начни партию в течение 8 минут.`], [mt.b, `🏆 «${T.name}», ${lab}: твой матч готов! Соперник: ${tNm(T, mt.a)}. Начни партию в течение 8 минут.`]);
+      }
+      if (r.bye) msgs.push([r.bye, `🏆 «${T.name}», ${lab}: тебе повезло, проходишь дальше без игры!`]);
+      T.mv = Date.now(); try { await tNotify(msgs); } catch {}
+    };
+    const tNextRound = async (T, ids) => { const r = mkRound(shuffle(ids, rnd), T.byes, rnd); if (r.bye) T.byes.push(r.bye); T.rounds.push(r); await tLaunch(T); };
+    const tStart = async T => { T.status = 'active'; T.startedAt = Date.now(); T.size = T.players.length; T.byes = []; T.rounds = []; await tNextRound(T, T.players); };
+    const tPay = async T => {
+      if (T.paid || !T.winner) return;
+      try {
+        const W = await xload(T.winner); if (!W) return; const { prize } = prizeOf(T.fee, T.players.length, S.duelFee);
+        W.balance += prize; W.tw = (W.tw || 0) + 1; T.prize = prize; T.paid = true;
+        try { await tNotify([[T.winner, `🏆 Ты выиграл турнир «${T.name}»!` + (prize ? ` Приз: ${prize} 🪙` : '')]]); } catch {}
+      } catch {}
+    };
+    const tFinish = async (T, wid) => { T.status = 'done'; T.winner = wid; T.fin = Date.now(); await tPay(T); };
+    const tCancel = async (T, why) => {
+      if (T.fee > 0) for (const id of T.players) { const U = await xload(id); if (U) U.balance += T.fee; }
+      T.status = 'cancel'; T.why = why; T.fin = Date.now(); T.mv = Date.now();
+    };
+    // Итог одного матча. w: 'a' | 'b' | иное (ничья): переигровка со сменой цветов, после трёх ничьих решает жребий
+    const tResolve = async (T, mt, w) => {
+      if (mt.w) return;
+      if (w !== 'a' && w !== 'b') {
+        mt.rep = (mt.rep || 0) + 1;
+        if (mt.rep < 3) { [mt.a, mt.b] = [mt.b, mt.a]; mt.gid = null; await tGame(T, mt); T.mv = Date.now(); try { await tNotify([[mt.a, `🤝 «${T.name}»: ничья, назначена переигровка`], [mt.b, `🤝 «${T.name}»: ничья, назначена переигровка`]]); } catch {} return; }
+        w = rnd(2) ? 'a' : 'b'; mt.coin = 1;
+      }
+      mt.w = w; T.mv = Date.now();
+      const r = T.rounds[T.rounds.length - 1]; if (!roundDone(r)) return;
+      const wins = r.matches.map(winnerOf);
+      if (wins.length === 1) await tFinish(T, wins[0]); else await tNextRound(T, wins);
+    };
+    // Вызывается, когда закончилась партия турнира
+    const tAdvance = async m => {
+      await tLock(m.tid); const T = await get(tKey(m.tid)); if (!T || T.status !== 'active') return;
+      const r = T.rounds[T.rounds.length - 1], mt = r.matches.find(x => x.gid === m.id); if (!mt || mt.w) return;
+      await tResolve(T, mt, m.w); await tSave(T);
+    };
+    // Самолечение: подтягивает результаты завершённых партий, засчитывает поражение тому, кто не ходит 8 минут, повторяет выплату приза
+    const tMaint = async T => {
+      const now = Date.now();
+      if (T.status === 'open' && now - T.created > OPEN_TTL) { await tCancel(T, 'Не набралось игроков за 12 часов'); return; }
+      if (T.status === 'active') {
+        for (let guard = 0; guard < 12 && T.status === 'active'; guard++) {
+          const r = T.rounds[T.rounds.length - 1]; let moved = false;
+          for (const mt of r.matches) {
+            if (mt.w || !mt.gid) continue;
+            const key = (T.game === 'durak' ? 'durak:' : 'bg:') + mt.gid, g = await get(key); if (!g) continue;
+            if (g.status === 'done') { await tResolve(T, mt, g.w); moved = true; break; }
+            if (now - g.mv > IDLE_MS) {
+              const lk2 = 'mlock:' + mt.gid; if (!(await lock(lk2, 6))) continue;
+              try {
+                const g2 = await get(key);
+                if (g2 && g2.status === 'active' && Date.now() - g2.mv > IDLE_MS) { g2.status = 'done'; g2.w = g2.turn === 'a' ? 'b' : 'a'; g2.ff = 1; g2.rev++; g2.mv = Date.now(); await set(key, g2); await tResolve(T, mt, g2.w); moved = true; }
+              } finally { await del(lk2); }
+              if (moved) break;
+            }
+          }
+          if (!moved) break;
+        }
+      }
+      if (T.status === 'done' && !T.paid) await tPay(T);
+    };
+    const tTouch = async id => { await tLock(id); const T = await get(tKey(id)); if (!T) return null; const s0 = JSON.stringify(T); await tMaint(T); if (JSON.stringify(T) !== s0) await tSave(T); return T; };
+    const tLite = T => ({ id: T.id, name: T.name, game: T.game, gn: TGAMES[T.game], size: T.size, n: T.players.length, fee: T.fee, status: T.status, vis: T.vis, owner: T.owner, on: tNm(T, T.owner), mine: T.players.includes(me), winner: T.winner ? tNm(T, T.winner) : '', win: T.winner === me, rl: T.status === 'active' && T.rounds.length ? roundLabel(T.rounds[T.rounds.length - 1].n, T.rounds.length - 1) : '', prize: prizeOf(T.fee, T.players.length, S.duelFee).prize });
+    const tView = T => {
+      const cur = T.rounds && T.rounds[T.rounds.length - 1], nm = id => (id ? { id, n: tNm(T, id), av: (T.names[id] && T.names[id].av) || '👤' } : null);
+      let my = null;
+      if (T.status === 'active' && cur) { const mt = cur.matches.find(x => !x.w && !x.bye && x.gid && (x.a === me || x.b === me)); if (mt) my = { gid: mt.gid, opp: nm(mt.a === me ? mt.b : mt.a), r: roundLabel(cur.n, T.rounds.length - 1), rep: mt.rep || 0 }; }
+      const pr = prizeOf(T.fee, T.players.length, S.duelFee);
+      return { id: T.id, name: T.name, game: T.game, gn: TGAMES[T.game], size: T.size, fee: T.fee, vis: T.vis, owner: T.owner, status: T.status, why: T.why || '', n: T.players.length, pool: pr.pool, prize: T.paid ? T.prize : pr.prize, paid: !!T.paid, winner: nm(T.winner), idleMin: Math.round(IDLE_MS / 60000), joined: T.players.includes(me), players: T.players.map(nm),
+        rounds: (T.rounds || []).map((r, i) => ({ lab: roundLabel(r.n, i), ms: r.matches.map(x => ({ a: nm(x.a), b: nm(x.b), w: x.w, bye: !!x.bye, live: !x.w && !!x.gid, coin: !!x.coin })) })), my };
+    };
+    const tBusy = async () => (await mget(p.tq.map(tKey))).filter(T => T && (T.status === 'open' || T.status === 'active') && T.players.includes(me));
     const hv = h => { const c = h.card, f = pr => (pr > 0 ? Math.floor(h.mult * (1 - S.edge / 100) / pr * 100) / 100 : null); return { card: c, mult: h.mult, steps: h.steps, bet: h.bet, mh: f((13 - c) / 13), ml: f((c - 1) / 13) }; };
     const settle = async (g, bet, win) => {
       p.games++; p.xp += Math.min(bet, 500); track(p, g, bet, win);
@@ -310,10 +442,10 @@ export default async function handler(req, res) {
     } else if (a === 'bonus_info') {
       out = info();
     } else if (a === 'quest_claim') {
-      if (p.q.d !== today()) p.q = { d: today(), games: 0, wins: 0, bet: 0, done: [] };
-      const q = QUESTS.find(x => x.id === b.id); if (!q) throw new E('Задание не найдено');
+      if (p.q.d !== today()) p.q = newQ(today()); qfix(p.q);
+      const tasks = dailyTasks(today(), S.games), id = String(b.id), q = id === 'chest' ? QCHEST : tasks.find(x => x.id === id); if (!q) throw new E('Задание не найдено');
       if (p.q.done.includes(q.id)) throw new E('Награда уже получена');
-      if (p.q[q.k] < q.n) throw new E('Задание ещё не выполнено');
+      if (id === 'chest') { if (!tasks.every(x => p.q.done.includes(x.id))) throw new E('Сначала забери награды за все задания'); } else if (q.v(p.q) < q.n) throw new E('Задание ещё не выполнено');
       if (!(await once('claim:q:' + me + ':' + today() + ':' + q.id, 172800))) throw new E('Награда уже получена');
       p.q.done.push(q.id); p.balance += q.r; out = { msg: `+${q.r} фишек!`, reward: q.r, info: info() };
     } else if (a === 'ach_claim') {
@@ -352,19 +484,14 @@ export default async function handler(req, res) {
       p.bio = String(b.bio || '').slice(0, 60);
       out = { msg: 'Профиль сохранён' };
     } else if (a === 'top') {
-      const by = ['balance', 'xp', 'biggest'].includes(b.by) ? b.by : 'balance', ck = `cache:top:${by}:${S.lbOpen ? 1 : 0}`;
-      let rows = await get(ck);   // рейтинг считается раз в 30 с на всех, а не на каждое открытие вкладки
-      if (!rows) {
-        const ids = await smembers('users');
-        const [all, manual] = await Promise.all([mget(ids.slice(0, 2000).map(i => 'user:' + i)), get('lb:manual')]);
-        const real = all.filter(Boolean).filter(x => S.lbOpen || (x.lb && x.lb.s === 'approved'))
-          .map(x => ({ id: String(x.id), nick: x.nick || x.name, avatar: x.avatar || '😎', level: lvl(x.xp), value: by === 'xp' ? lvl(x.xp) : x[by] || 0 }));
-        const man = (manual || []).map(m => ({ nick: m.nick, avatar: m.avatar || '🏆', level: m.level || 1, value: by === 'xp' ? m.level || 1 : by === 'biggest' ? m.biggest || 0 : m.balance || 0 }));
-        rows = real.concat(man).sort((x, y) => y.value - x.value);
-        try { await setex(ck, rows, 30); } catch {}
-      }
-      const mi = rows.findIndex(r => r.id === me);
-      out = { by, open: !!S.lbOpen, rank: mi >= 0 ? mi + 1 : 0, top: rows.slice(0, 20).map(r => ({ nick: r.nick, avatar: r.avatar, level: r.level, value: r.value, me: r.id === me })), total: rows.length };
+      const by = ['balance', 'xp', 'biggest'].includes(b.by) ? b.by : 'balance';
+      const ids = await smembers('users');
+      const [all, manual] = await Promise.all([mget(ids.slice(0, 1000).map(i => 'user:' + i)), get('lb:manual')]);
+      const real = all.filter(Boolean).filter(x => S.lbOpen || (x.lb && x.lb.s === 'approved'))
+        .map(x => ({ nick: x.nick || x.name, avatar: x.avatar || '😎', level: lvl(x.xp), value: by === 'xp' ? lvl(x.xp) : x[by] || 0, me: String(x.id) === me }));
+      const man = (manual || []).map(m => ({ nick: m.nick, avatar: m.avatar || '🏆', level: m.level || 1, value: by === 'xp' ? m.level || 1 : by === 'biggest' ? m.biggest || 0 : m.balance || 0 }));
+      const rows = real.concat(man).sort((x, y) => y.value - x.value), mi = rows.findIndex(r => r.me);
+      out = { by, open: !!S.lbOpen, rank: mi >= 0 ? mi + 1 : 0, top: rows.slice(0, 20), total: rows.length };
     } else if (a === 'lb_apply') {
       if (S.lbOpen) throw new E('Рейтинг открыт для всех, заявка не нужна');
       const st = p.lb.s;
@@ -406,7 +533,7 @@ export default async function handler(req, res) {
         const rows = [], cols = []; for (let n = 0; n < 8; n++) { if (g.bd.slice(n * 8, n * 8 + 8).every(Boolean)) rows.push(n); if ([0,1,2,3,4,5,6,7].every(r => g.bd[r * 8 + n])) cols.push(n); }
         const ln = rows.length + cols.length; rows.forEach(r => { for (let c = 0; c < 8; c++) g.bd[r * 8 + c] = 0; }); cols.forEach(c => { for (let r = 0; r < 8; r++) g.bd[r * 8 + c] = 0; }); g.sc += 10 * ln * ln;
         if (g.pcs.every(v => v === null)) g.pcs = bbTray(g.bd);
-        over = !bbAny(g.bd, g.pcs) || bbMult(g.sc, S.edge) >= BB_CAP;
+        over = !bbAny(g.bd, g.pcs) || bbMult(g.sc, S.edge) >= 25;
       }
       const mult = bbMult(g.sc, S.edge);
       if (over) { const win = Math.floor(g.bet * mult); p.balance += win; await settle('blockblast', g.bet, win); p.bb = null; out = { over: true, win, mult, bb: { bd: g.bd, pcs: g.pcs, sc: g.sc } }; }
@@ -537,7 +664,7 @@ export default async function handler(req, res) {
       for (let i = 0; i < 8 && !mlk; i++) { if (await lock('mlock:' + b.id, 6)) mlk = 'mlock:' + b.id; else await sleep(120); }
       if (!mlk) throw new E('Подожди секунду…', 429);
       const m = await get('durak:' + b.id); if (!m || (m.a !== me && m.b !== me)) throw new E('Игра не найдена');
-      const role = m.a === me ? 'a' : 'b', prevRev = m.rev;
+      const role = m.a === me ? 'a' : 'b', prevRev = m.rev, prevSt = m.status;
       const finish = async w => {
         const A = await xload(m.a), B = await xload(m.b), pot = m.bet * 2, fee = Math.floor(pot * S.duelFee / 100); m.status = 'done'; m.w = w; m.rev++;
         let paid = pot;
@@ -567,7 +694,8 @@ export default async function handler(req, res) {
         await finish(role);
       }
       if (a === 'durak_accept') { m.rev = prevRev + 1; m.mv = Date.now(); }
-      await set('durak:' + m.id, m); out = { durak: m.hands ? dView(m, role) : { id: m.id, status: m.status, bet: m.bet, role, w: m.w, rev: m.rev } };
+      await set('durak:' + m.id, m); if (m.tid && m.status === 'done' && prevSt !== 'done') { try { await tAdvance(m); } catch {} }
+      out = { durak: m.hands ? dView(m, role) : { id: m.id, status: m.status, bet: m.bet, role, w: m.w, rev: m.rev } };
     } else if (a === 'duel_create') {
       on('duel'); const id = String(b.friend);
       if (!p.friends.includes(id)) throw new E('Играть можно только с друзьями');
@@ -638,7 +766,7 @@ export default async function handler(req, res) {
       for (let i = 0; i < 8 && !mlk; i++) { if (await lock('mlock:' + b.id, 6)) mlk = 'mlock:' + b.id; else await sleep(120); }
       if (!mlk) throw new E('Подожди секунду…', 429);
       const m = await get('bg:' + b.id); if (!m || (m.a !== me && m.b !== me)) throw new E('Игра не найдена');
-      const role = m.a === me ? 'a' : 'b', E_ = BG[m.game];
+      const role = m.a === me ? 'a' : 'b', E_ = BG[m.game], prevSt = m.status;
       const finish = async w => {
         const A = await xload(m.a), B = await xload(m.b), pot = m.bet * 2, fee = Math.floor(pot * S.duelFee / 100);
         if (w && typeof w === 'object') {
@@ -703,7 +831,8 @@ export default async function handler(req, res) {
         if (m.status !== 'active' || m.turn === role || m.b === 'bot') throw new E('Нельзя'); if (Date.now() - m.mv < 10 * 60 * 1000) throw new E('Соперник ещё может ходить');
         await finish(E_.coop ? { t: 'coop', mult: E_.cash(m.st).mult } : role);
       }
-      await set('bg:' + m.id, m); const oid2 = role === 'a' ? m.b : m.a, o2 = b.o ? null : oid2 === 'bot' ? botOpp(m) : await get('user:' + oid2);
+      await set('bg:' + m.id, m); if (m.tid && m.status === 'done' && prevSt !== 'done') { try { await tAdvance(m); } catch {} }
+      const oid2 = role === 'a' ? m.b : m.a, o2 = b.o ? null : oid2 === 'bot' ? botOpp(m) : await get('user:' + oid2);
       out = { bg: bgView(m, role), opp: oppInfo(o2, m.game) };
     } else if (a === 'mm_join') {
       const gm = String(b.game); if (!BG[gm] || BG[gm].coop) throw new E('Для этой игры нет подбора'); on(gm); const bt = stake(b.bet);
@@ -754,6 +883,55 @@ export default async function handler(req, res) {
       const us = (await mget((await smembers('users')).slice(0, 2000).map(i => 'user:' + i))).filter(u => u && u.eg && u.eg[gm]).sort((x, y) => y.elo[gm] - x.elo[gm]);
       const my = (p.elo && p.elo[gm]) || ELO0;
       out = { top: us.slice(0, 20).map(u => ({ id: u.id, nick: u.nick || u.name, avatar: u.avatar, r: u.elo[gm], g: u.eg[gm], lg: league(u.elo[gm]) })), me: { r: my, g: (p.eg && p.eg[gm]) || 0, lg: league(my), rank: us.findIndex(u => String(u.id) === String(me)) + 1 || null } };
+    } else if (a === 't_list') {
+      const ids = (await smembers('tours')).slice(-150), Ts = await mget(ids.map(tKey)), now = Date.now(), open = [], mine = [];
+      let touched = 0;
+      for (let i = 0; i < Ts.length && touched < 3; i++) { const T = Ts[i]; if (T && ((T.status === 'open' && now - T.created > OPEN_TTL) || (T.status === 'active' && T.players.includes(me)) || (T.status === 'done' && !T.paid))) { touched++; try { Ts[i] = (await tTouch(ids[i])) || T; } catch {} } }
+      Ts.forEach((T, i) => {
+        if (!T) { pend.push(srem('tours', ids[i])); return; }
+        if ((T.status === 'done' || T.status === 'cancel') && now - (T.fin || T.mv) > 6 * 36e5) { pend.push(srem('tours', T.id)); return; }
+        if (T.players.includes(me)) mine.push(T); else if (T.status === 'open' && (T.vis !== 'fr' || p.friends.includes(T.owner))) open.push(T);
+      });
+      const ord = { active: 0, open: 1, done: 2, cancel: 3 };
+      mine.sort((x, y) => ord[x.status] - ord[y.status] || y.mv - x.mv); open.sort((x, y) => y.created - x.created);
+      out = { tl: { mine: mine.slice(0, 12).map(tLite), open: open.slice(0, 30).map(tLite) } };
+    } else if (a === 't_state') {
+      const T = await tTouch(String(b.id)); if (!T || (!T.players.includes(me) && (T.status !== 'open' || (T.vis === 'fr' && !p.friends.includes(T.owner))))) throw new E('Турнир не найден', 404);
+      out = { t: tView(T) };
+    } else if (a === 't_create') {
+      if (!S.games[b.game] || !TGAMES[b.game]) throw new E('Эта игра сейчас недоступна для турниров');
+      const size = Math.floor(Number(b.size)), fee = Math.floor(Number(b.fee)) || 0, vis = b.vis === 'fr' ? 'fr' : 'pub';
+      if (!(size >= MIN_P && size <= MAX_P)) throw new E(`В турнире от ${MIN_P} до ${MAX_P} игроков`);
+      if (fee !== 0 && !(fee >= S.minBet && fee <= S.maxBet)) throw new E(`Взнос: 0 или от ${S.minBet} до ${S.maxBet}`);
+      if (fee > p.balance) throw new E('Недостаточно фишек для взноса');
+      const busy = await tBusy(); if (busy.length >= 5) throw new E('Ты уже участвуешь в пяти турнирах, дождись окончания'); if (busy.filter(T => T.owner === me && T.status === 'open').length >= 2) throw new E('Можно держать не больше двух открытых турниров');
+      const nick = p.nick || p.name || 'Игрок', name = String(b.name || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 28) || `Турнир ${nick}`;
+      const T = { id: crypto.randomBytes(4).toString('hex'), name, game: b.game, size, cap: size, fee, vis, owner: me, players: [me], names: { [me]: { n: nick, av: p.avatar || '😎' } }, status: 'open', created: Date.now(), mv: Date.now(), rounds: [], byes: [], winner: null, paid: false };
+      p.balance -= fee; await Promise.all([set(tKey(T.id), T), sadd('tours', T.id)]); p.tq = [...p.tq, T.id].slice(-15);
+      out = { t: tView(T), msg: 'Турнир создан' };
+    } else if (a === 't_join' || a === 't_leave' || a === 't_cancel' || a === 't_start') {
+      const id = String(b.id); await tLock(id); const T = await get(tKey(id)); if (!T) throw new E('Турнир не найден', 404);
+      const inT = T.players.includes(me);
+      if (a === 't_join') {
+        if (T.status !== 'open') throw new E('Набор игроков уже закончен'); if (inT) throw new E('Ты уже в этом турнире'); if (T.players.length >= T.size) throw new E('Мест нет');
+        if (T.vis === 'fr' && !p.friends.includes(T.owner)) throw new E('Этот турнир только для друзей организатора');
+        if (T.fee > p.balance) throw new E('Недостаточно фишек для взноса');
+        if ((await tBusy()).length >= 5) throw new E('Ты уже участвуешь в пяти турнирах, дождись окончания');
+        p.balance -= T.fee; T.players.push(me); T.names[me] = { n: p.nick || p.name || 'Игрок', av: p.avatar || '😎' }; p.tq = [...p.tq, T.id].slice(-15);
+        try { await tNotify([[T.owner, `🏆 «${T.name}»: к турниру присоединился ${tNm(T, me)} (${T.players.length}/${T.size})`]]); } catch {}
+        if (T.players.length >= T.size) await tStart(T); T.mv = Date.now();
+        out = { t: tView(T), msg: T.status === 'active' ? 'Турнир начался!' : 'Ты в турнире' };
+      } else if (a === 't_leave') {
+        if (T.status !== 'open' || !inT) throw new E('Выйти уже нельзя'); if (T.owner === me) throw new E('Организатор может только отменить турнир');
+        T.players = T.players.filter(x => x !== me); delete T.names[me]; p.balance += T.fee; T.mv = Date.now(); out = { left: true, msg: 'Ты вышел, взнос возвращён' };
+      } else if (a === 't_cancel') {
+        if (T.owner !== me) throw new E('Отменить может только организатор'); if (T.status !== 'open') throw new E('Идущий турнир отменить нельзя');
+        await tCancel(T, 'Отменён организатором'); out = { t: tView(T), msg: 'Турнир отменён, взносы возвращены' };
+      } else {
+        if (T.owner !== me) throw new E('Начать может только организатор'); if (T.status !== 'open') throw new E('Турнир уже начался'); if (T.players.length < MIN_P) throw new E('Нужно минимум 2 игрока');
+        await tStart(T); out = { t: tView(T), msg: 'Турнир начался!' };
+      }
+      await tSave(T);
     } else if (a === 'notif_set') {
       p.notif.on = !!b.on; out = {};
     } else throw new E('unknown action');

@@ -1,0 +1,31 @@
+/* v34: турниры */
+.tbtn{width:100%;margin-top:10px;padding:14px;border-radius:14px;border:1px solid var(--l);background:linear-gradient(160deg,#3a1f66,#1b1129);color:#fff;font-size:16px;font-weight:800;text-align:center}
+.tbtn small{display:block;font-weight:400;font-size:12px;color:#b9a8d6;margin-top:3px}
+#v-tour .tnote{color:#b9a8d6;font-size:13px;line-height:1.45;margin:0 0 12px}
+#v-tour .tcd .go{margin-top:4px}
+#v-tour .tl{display:block;margin:12px 0 4px;font-size:13px;color:#b9a8d6}
+#v-tour .tchips{flex-wrap:wrap;margin:4px 0}
+#v-tour .tchips button{flex:1 1 auto;min-width:44px}
+#v-tour .tchips button.on{border-color:var(--g);background:#2a1c40;color:var(--g);font-weight:700}
+#v-tour .tcard{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px;margin-bottom:8px;border:1px solid #3a2a55;border-radius:14px;background:#150d22}
+#v-tour .tcard.active{border-color:#2ee08a;box-shadow:0 0 0 1px rgba(46,224,138,.25)}
+#v-tour .tcard .tt{min-width:0;flex:1}
+#v-tour .tcard .tt b{display:block;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#v-tour .tcard small{display:block;color:#b9a8d6;font-size:12px;margin-top:2px}
+#v-tour .tcard .ts{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:none}
+#v-tour .tst{font-size:11px;padding:3px 8px;border-radius:20px;background:#2a1c40;color:#d9c9f5}
+#v-tour .tst.active{background:#12462d;color:#7dffb4}#v-tour .tst.done{background:#4a3a10;color:var(--g)}#v-tour .tst.cancel{background:#4a1a26;color:#ff9aa8}
+#v-tour .tinfo{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+#v-tour .tinfo span{font-size:12px;padding:4px 9px;border-radius:20px;background:#2a1c40;color:#e6dcf8}
+#v-tour .tmy{display:flex;flex-direction:column;gap:6px;padding:12px;margin:8px 0;border-radius:14px;background:linear-gradient(160deg,#12462d,#16301f);border:1px solid #2ee08a}
+#v-tour .tmy span{color:#d8ffe9}#v-tour .tmy small{color:#a8e8c6;font-size:12px}
+#v-tour .tbtns{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+#v-tour .tpl{display:flex;flex-wrap:wrap;gap:6px}
+#v-tour .tp{display:inline-flex;align-items:center;gap:5px;padding:5px 9px;border-radius:20px;background:#241638;font-size:13px}
+#v-tour .tp i{font-style:normal}#v-tour .tp em{font-style:normal;font-size:10px;color:var(--g);border:1px solid #6b5420;border-radius:8px;padding:0 5px}
+#v-tour .tp.win{background:#12462d;color:#7dffb4;font-weight:700}#v-tour .tp.out{opacity:.45;text-decoration:line-through}#v-tour .tp.bye{opacity:.5}
+#v-tour .trd{margin-bottom:12px}#v-tour .trd h4{margin:0 0 6px;color:var(--g);font-size:14px}
+#v-tour .tm{display:flex;flex-direction:column;gap:5px;padding:8px;margin-bottom:6px;border-radius:12px;background:#150d22;border:1px solid #2f2146}
+#v-tour .tm.live{border-color:#2ee08a}#v-tour .tm small{color:#b9a8d6;font-size:11px}
+#v-tour .tlv{font-style:normal;font-size:11px;color:#7dffb4;animation:tlv 1.2s ease-in-out infinite}
+@keyframes tlv{50%{opacity:.35}}
