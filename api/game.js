@@ -158,6 +158,34 @@ const WHEEL2 = [1000, 2000, 3000, 5000, 10000, 25000, 50000, 100000], WT2 = [520
 const draw = () => ({ r: rnd(13) + 1, s: rnd(4) });
 const val = h => { let t = 0, a = 0; for (const c of h) { t += c.r > 10 ? 10 : c.r === 1 ? 11 : c.r; if (c.r === 1) a++; } while (t > 21 && a) { t -= 10; a--; } return t; };
 const bjView = g => ({ player: g.player, dealer: [g.dealer[0]], pv: val(g.player) });
+/* ---- ДУЭЛИ НА УДАЧУ: в любой игре у каждого игрока свой бросок, побеждает лучший результат ---- */
+const LUCK = ['slots', 'flip', 'roulette', 'plinko', 'crash', 'wheel', 'mines', 'hilo', 'blackjack'];
+const DUEL_TYPES = ['dice', 'card', 'rps', ...LUCK];
+const DUEL_NAME = { dice: 'Кости', card: 'Старшая карта', rps: 'Камень-ножницы-бумага', slots: 'Слоты', flip: 'Монетка', roulette: 'Рулетка', plinko: 'Плинко', crash: 'Краш', wheel: 'Колесо', mines: 'Мины', hilo: 'Хай-Лоу', blackjack: 'Блэкджек' };
+const luckRoll = (type, S) => {
+  if (type === 'slots') {
+    const r = [pickSym(S.symbols), pickSym(S.symbols), pickSym(S.symbols)]; let v = 0;
+    if (r[0].s === r[1].s && r[1].s === r[2].s) v = r[0].m;
+    else for (const [i, j] of [[0, 1], [1, 2], [0, 2]]) if (r[i].s === r[j].s) { v = r[i].p || 0; break; }
+    return { v, reels: r.map(x => x.s) };
+  }
+  if (type === 'roulette') { const n = rnd(37); return { v: n, n, color: n === 0 ? 'green' : RED.has(n) ? 'red' : 'black' }; }
+  if (type === 'plinko') { const slot = Array.from({ length: 12 }, () => rnd(2)).reduce((x, y) => x + y, 0), mult = PL('mid', S.edge)[slot]; return { v: mult, mult }; }
+  if (type === 'crash') { const uu = rnd(1000000) / 1000000, cp = Math.max(1, Math.min(500, Math.floor(((1 - S.edge / 100) / (1 - uu)) * 100) / 100)); return { v: cp, cp }; }
+  if (type === 'wheel') { let r = rnd(WT.reduce((x, y) => x + y, 0)), idx = 0; while (r >= WT[idx]) { r -= WT[idx]; idx++; } return { v: WHEEL[idx], prize: WHEEL[idx] }; }
+  if (type === 'mines') { let safe = 0; while (safe < 20 && rnd(25 - safe) >= 5) safe++; return { v: safe, safe }; }
+  if (type === 'hilo') {
+    let c = rnd(13) + 1, steps = 0;
+    while (steps < 10) { const hi = c <= 7, nx = rnd(13) + 1; if (hi ? nx > c : nx < c) { steps++; c = nx; } else break; }
+    return { v: steps, steps };
+  }
+  if (type === 'blackjack') {
+    const h = [draw(), draw()]; if (val(h) === 21) return { v: 22, total: 21, bj: true };
+    while (val(h) < 17) h.push(draw());
+    const t = val(h); return { v: t > 21 ? 0 : t, total: t, bust: t > 21 };
+  }
+  return { v: 0 };
+};
 const minesMult = (c, k, edge) => { let m = 1 - edge / 100; for (let j = 0; j < k; j++) m *= (25 - j) / (25 - c - j); return Math.floor(m * 100) / 100; };
 
 /* ---- бот для Дурака ---- */
@@ -261,10 +289,10 @@ export default async function handler(req, res) {
       return v;
     };
     let lvlUp = 0;
-    const track = (P, g, bet, win) => {
+    const track = (P, g, bet, win, label) => {
       const d = P === p ? today() : (P.q.d || today()); if (P.q.d !== d) P.q = newQ(d); qfix(P.q);
       P.q.games++; P.q.bet += bet; P.q.pg[g] = (P.q.pg[g] || 0) + 1; if (win > bet) { P.q.wins++; P.q.pw[g] = (P.q.pw[g] || 0) + 1; P.q.max = Math.max(P.q.max, win); }
-      P.hist = [{ g, b: bet, w: win, t: Date.now() }, ...P.hist].slice(0, 20);
+      P.hist = [{ g: label || g, b: bet, w: win, t: Date.now() }, ...P.hist].slice(0, 20);
       const L = lvl(P.xp); if (L > P.lvl) { P.balance += 100 * L; P.lvl = L; if (P === p) lvlUp = L; }
     };
     const info = () => {
@@ -387,12 +415,17 @@ export default async function handler(req, res) {
       p.balance += win; await settle('blackjack', x.bet, win); p.bj = null;
       return { bj: { player: x.player, dealer: x.dealer, pv, dv, done: true, win, res: rs } };
     };
+    const duelOut = (m, role) => ({ id: m.id, type: m.type, name: DUEL_NAME[m.type] || 'Дуэль', bet: m.bet, role, w: m.w, res: m.res || null, paid: m.paid || 0, bot: !!m.bot });
     const finishDuel = async m => {
       const A = await xload(m.a), B = await xload(m.b);
       let sa, sb;
       if (m.type === 'rps') {
         m.res = { a: m.moves.a, b: m.moves.b };
         sa = beats[m.moves.a] === m.moves.b ? 1 : 0; sb = beats[m.moves.b] === m.moves.a ? 1 : 0;
+      } else if (m.type === 'flip') {
+        const c = rnd(2); m.res = { a: { v: c }, b: { v: 1 - c }, coin: c ? 'heads' : 'tails' }; sa = c; sb = 1 - c;
+      } else if (LUCK.includes(m.type)) {
+        const ra = luckRoll(m.type, S), rb = luckRoll(m.type, S); m.res = { a: ra, b: rb }; sa = ra.v; sb = rb.v;
       } else {
         const n = m.type === 'dice' ? 2 : 1;
         const roll = () => Array.from({ length: n }, () => (m.type === 'dice' ? rnd(6) + 1 : rnd(13) + 2));
@@ -405,9 +438,9 @@ export default async function handler(req, res) {
       if (!m.w) { A.balance += m.bet; B.balance += m.bet; }
       else { const W = m.w === 'a' ? A : B; paid = pot - fee; W.balance += paid; W.wins++; W.biggest = Math.max(W.biggest, paid); }
       A.games++; B.games++; A.xp += Math.min(m.bet, 500); B.xp += Math.min(m.bet, 500);
-      track(A, 'duel', m.bet, m.w === 'a' ? paid : !m.w ? m.bet : 0); track(B, 'duel', m.bet, m.w === 'b' ? paid : !m.w ? m.bet : 0);
+      m.paid = m.w ? paid : m.bet; track(A, 'duel', m.bet, m.w === 'a' ? paid : !m.w ? m.bet : 0, 'd_' + m.type); track(B, 'duel', m.bet, m.w === 'b' ? paid : !m.w ? m.bet : 0, 'd_' + m.type);
       if (m.w) { const W2 = m.w === 'a' ? A : B; W2.duelWins = (W2.duelWins || 0) + 1; }
-      await Promise.all([set('match:' + m.id, m), incr('g:duel:bets', pot), incr('g:duel:payouts', paid), incr('g:duel:n', 1)]);
+      await Promise.all([m.bot ? null : set('match:' + m.id, m), incr('g:duel:bets', pot), incr('g:duel:payouts', paid), incr('g:duel:n', 1)]);
     };
 
     // ---- подбор соперника: живые игроки в первую очередь ----
@@ -696,16 +729,24 @@ export default async function handler(req, res) {
       if (a === 'durak_accept') { m.rev = prevRev + 1; m.mv = Date.now(); }
       await set('durak:' + m.id, m); if (m.tid && m.status === 'done' && prevSt !== 'done') { try { await tAdvance(m); } catch {} }
       out = { durak: m.hands ? dView(m, role) : { id: m.id, status: m.status, bet: m.bet, role, w: m.w, rev: m.rev } };
+    } else if (a === 'duel_bot') {
+      on('duel'); const type = String(b.type);
+      if (!DUEL_TYPES.includes(type)) throw new E('Неизвестная игра');
+      if (type === 'rps' && !['r', 'p', 's'].includes(b.move)) throw new E('Выбери ход');
+      const bt = stake(b.bet); p.balance -= bt;
+      const m = { id: crypto.randomBytes(4).toString('hex'), type, bet: bt, a: me, b: 'bot', bot: true, status: 'active', moves: type === 'rps' ? { a: b.move, b: ['r', 'p', 's'][rnd(3)] } : {}, t: Date.now() };
+      await finishDuel(m);
+      out = { duel: duelOut(m, 'a') };
     } else if (a === 'duel_create') {
       on('duel'); const id = String(b.friend);
       if (!p.friends.includes(id)) throw new E('Играть можно только с друзьями');
-      if (!['dice', 'card', 'rps'].includes(b.type)) throw new E('Неизвестная игра');
+      if (!DUEL_TYPES.includes(b.type)) throw new E('Неизвестная игра');
       const bt = stake(b.bet), t = await xload(id); if (!t) throw new E('Игрок не найден');
       p.balance -= bt;
       const m = { id: crypto.randomBytes(4).toString('hex'), type: b.type, bet: bt, a: me, b: id, status: 'pending', moves: {}, t: Date.now() };
       await set('match:' + m.id, m);
       p.mq = [...p.mq, m.id].slice(-20); t.mq = [...t.mq, m.id].slice(-20);
-      try { await tg('sendMessage', { chat_id: id, text: `⚔️ ${p.nick || p.name} вызывает тебя на дуэль! Ставка: ${bt} 🪙`, reply_markup: { inline_keyboard: [[{ text: '⚔️ Открыть', web_app: { url: process.env.APP_URL || `https://${req.headers.host}` } }]] } }); } catch {}
+      try { await tg('sendMessage', { chat_id: id, text: `⚔️ ${p.nick || p.name} вызывает тебя на дуэль (${DUEL_NAME[b.type]})! Ставка: ${bt} 🪙`, reply_markup: { inline_keyboard: [[{ text: '⚔️ Открыть', web_app: { url: process.env.APP_URL || `https://${req.headers.host}` } }]] } }); } catch {}
       out = { msg: 'Вызов отправлен' };
     } else if (['duel_accept', 'duel_decline', 'duel_move'].includes(a)) {
       for (let i = 0; i < 8 && !mlk; i++) { if (await lock('mlock:' + b.id, 6)) mlk = 'mlock:' + b.id; else await sleep(120); }
@@ -719,12 +760,12 @@ export default async function handler(req, res) {
         if (m.status !== 'pending' || m.b !== me) throw new E('Нельзя принять');
         if (m.bet > p.balance) throw new E('Недостаточно фишек');
         p.balance -= m.bet;
-        if (m.type === 'rps') { m.status = 'active'; await set('match:' + m.id, m); } else await finishDuel(m);
+        if (m.type === 'rps') { m.status = 'active'; await set('match:' + m.id, m); } else { await finishDuel(m); out = { duel: duelOut(m, 'b') }; }
       } else {
         const role = m.a === me ? 'a' : 'b';
         if (m.status !== 'active' || m.type !== 'rps' || !['r', 'p', 's'].includes(b.move) || m.moves[role]) throw new E('Ход недоступен');
         m.moves[role] = b.move;
-        if (m.moves.a && m.moves.b) await finishDuel(m); else await set('match:' + m.id, m);
+        if (m.moves.a && m.moves.b) { await finishDuel(m); out = { duel: duelOut(m, role) }; } else await set('match:' + m.id, m);
       }
     } else if (a === 'shop') {
       out = { shop: { items: SHOP, own: p.shop.own, eq: p.shop.eq } };
