@@ -444,6 +444,23 @@ export default async function handler(req, res) {
     };
 
     // ---- подбор соперника: живые игроки в первую очередь ----
+    /* ---- подбор соперника для дуэлей на удачу: очередь по игре и ставке ---- */
+    const dmLock = async key => { for (let i = 0; i < 8 && !mlk; i++) { if (await lock('dmlock:' + key, 6)) mlk = 'dmlock:' + key; else await sleep(120); } if (!mlk) throw new E('Подожди секунду…', 429); };
+    const dmFind = async key => {
+      for (const id of await smembers(key)) {
+        if (id === me) continue; const q = await get('dm:' + id);
+        if (!q || q.k !== key) { await srem(key, id); continue; }
+        if (Date.now() - q.t > 4 * MMW || !(await get('dmh:' + id))) continue;   // ушёл из приложения
+        return { id, q };
+      }
+      return null;
+    };
+    const dmPair = async (best, type, bt, key, move) => {   // ставка «me» уже списана; ждавший = a, пришедший = b
+      await srem(key, best.id); await del('dm:' + best.id); await del('dmh:' + best.id);
+      const m = { id: crypto.randomBytes(4).toString('hex'), type, bet: bt, a: best.id, b: me, status: 'active', moves: type === 'rps' ? { a: best.q.move, b: move } : {}, t: Date.now() };
+      await finishDuel(m); await setex('dmr:' + best.id, duelOut(m, 'a'), 3600);
+      return duelOut(m, 'b');
+    };
     const mmFind = async (key, gm) => {   // вызывается под замком очереди; ищет живого игрока с ближайшим рейтингом
       const mine = (p.elo && p.elo[gm]) || ELO0; let best = null, bd = 1e9;
       for (const id of await smembers(key)) {
@@ -730,13 +747,51 @@ export default async function handler(req, res) {
       await set('durak:' + m.id, m); if (m.tid && m.status === 'done' && prevSt !== 'done') { try { await tAdvance(m); } catch {} }
       out = { durak: m.hands ? dView(m, role) : { id: m.id, status: m.status, bet: m.bet, role, w: m.w, rev: m.rev } };
     } else if (a === 'duel_bot') {
-      on('duel'); const type = String(b.type);
-      if (!DUEL_TYPES.includes(type)) throw new E('Неизвестная игра');
+      const type = String(b.type);
+      if (!DUEL_TYPES.includes(type)) throw new E('Неизвестная игра'); on(type === 'card' ? 'duel' : type);
       if (type === 'rps' && !['r', 'p', 's'].includes(b.move)) throw new E('Выбери ход');
       const bt = stake(b.bet); p.balance -= bt;
       const m = { id: crypto.randomBytes(4).toString('hex'), type, bet: bt, a: me, b: 'bot', bot: true, status: 'active', moves: type === 'rps' ? { a: b.move, b: ['r', 'p', 's'][rnd(3)] } : {}, t: Date.now() };
       await finishDuel(m);
       out = { duel: duelOut(m, 'a') };
+    } else if (a === 'dm_join') {
+      const type = String(b.type); if (!DUEL_TYPES.includes(type)) throw new E('Неизвестная игра'); on(type === 'card' ? 'duel' : type);
+      if (type === 'rps' && !['r', 'p', 's'].includes(b.move)) throw new E('Выбери ход');
+      const bt = stake(b.bet); const old0 = await get('dm:' + me);
+      if (old0) { if (await get('dmh:' + me)) throw new E('Ты уже ищешь соперника'); await srem(old0.k, me); await del('dm:' + me); p.balance += old0.bet; }   // прошлый поиск брошен: возвращаем ставку
+      const key = `dmq:${type}:${bt}`; await dmLock(key);
+      const best = await dmFind(key); p.balance -= bt;
+      if (best) out = { duel: await dmPair(best, type, bt, key, b.move) };
+      else { const w = Math.round(MMW * (0.75 + Math.random() * 0.5)); await Promise.all([set('dm:' + me, { k: key, t: Date.now(), type, bet: bt, move: b.move, w }), sadd(key, me), setex('dmh:' + me, 1, 8)]); out = { queued: true, wait: Math.round(w / 1000) }; }
+    } else if (a === 'dm_state') {
+      const r = await get('dmr:' + me);
+      if (r) { await del('dmr:' + me); out = { duel: r }; }
+      else {
+        const q = await get('dm:' + me);
+        if (!q) out = { idle: true };
+        else if (Date.now() - q.t < q.w) { await setex('dmh:' + me, 1, 8); out = { queued: true, left: Math.ceil((q.w - (Date.now() - q.t)) / 1000) }; }
+        else {
+          await dmLock(q.k);
+          const r2 = await get('dmr:' + me), q2 = await get('dm:' + me);
+          if (r2) { await del('dmr:' + me); out = { duel: r2 }; }
+          else if (!q2) out = { idle: true };
+          else {
+            const best = await dmFind(q2.k);   // перед ботом ещё раз ищем живого игрока
+            if (best) out = { duel: await dmPair(best, q2.type, q2.bet, q2.k, q2.move) };
+            else {
+              await srem(q2.k, me); await del('dm:' + me); await del('dmh:' + me);
+              const m = { id: crypto.randomBytes(4).toString('hex'), type: q2.type, bet: q2.bet, a: me, b: 'bot', bot: true, status: 'active', moves: q2.type === 'rps' ? { a: q2.move, b: ['r', 'p', 's'][rnd(3)] } : {}, t: Date.now() };
+              await finishDuel(m); out = { duel: duelOut(m, 'a') };
+            }
+          }
+        }
+      }
+    } else if (a === 'dm_cancel') {
+      const q = await get('dm:' + me); if (q) await dmLock(q.k);
+      const r = await get('dmr:' + me), q3 = await get('dm:' + me);
+      if (r) { await del('dmr:' + me); out = { duel: r }; }
+      else if (q3) { await srem(q3.k, me); await del('dm:' + me); await del('dmh:' + me); p.balance += q3.bet; out = { cancelled: true }; }
+      else out = { idle: true };
     } else if (a === 'duel_create') {
       on('duel'); const id = String(b.friend);
       if (!p.friends.includes(id)) throw new E('Играть можно только с друзьями');
