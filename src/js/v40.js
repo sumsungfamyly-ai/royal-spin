@@ -877,7 +877,7 @@
     if (!v) return '—';
     if (type === 'chicken') return v.steps ? '🐔 ' + v.steps + ' пол. · x' + v.mult : '💥 сбита';
     if (type === 'upgrader') return v.hit ? '✅ x' + v.mult : '✕ мимо (x' + (v.mult || 2) + ')';
-    if (type === 'slots') return (v.reels || []).join(' ') + (v.v ? ' · x' + v.v : ' · x0');
+    if (type === 'slots') return (v.reels || []).map(function (s) { return window.__slotSticker ? '<span class="duel-sl">' + window.__slotSticker(s) + '</span>' : s; }).join(' ') + (v.v ? ' · x' + v.v : ' · x0');
     if (type === 'roulette') return '<b class="rn ' + v.color + '">' + v.n + '</b>';
     if (type === 'plinko') return 'x' + v.mult;
     if (type === 'crash') return 'x' + v.cp;
@@ -887,7 +887,7 @@
     if (type === 'blackjack') return v.bj ? 'Блэкджек!' : v.bust ? v.total + ' · перебор' : String(v.total);
     if (type === 'dice') return Array.isArray(v) ? v.join(' + ') + ' = ' + v.reduce(function (a, b) { return a + b; }, 0) : String(v);
     if (type === 'card') return Array.isArray(v) ? String(v[0]) : String(v);
-    if (type === 'rps') return RPS_IC[v] || '—';
+    if (type === 'rps') return (window.__rpsSvg && window.__rpsSvg[v]) ? '<span class="duel-rps">' + window.__rpsSvg[v] + '</span>' : (RPS_IC[v] || '—');
     if (type === 'flip') return v.v ? 'орёл' : 'решка';
     return typeof v === 'object' ? (v.mult ? 'x' + v.mult : String(v.v || '—')) : String(v);
   }
