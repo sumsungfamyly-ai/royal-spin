@@ -55,6 +55,8 @@
     comines: '<svg class="gi" viewBox="0 0 48 48"><polygon points="16,12 24,20 16,32 8,20" fill="#2fd08a"/><polygon points="32,14 40,22 32,34 24,22" fill="#5ce1e6"/><circle cx="24" cy="34" r="7" fill="#ff5d73" stroke="#fff" stroke-width="1.5"/></svg>',
     duel: '<svg class="gi" viewBox="0 0 48 48"><path d="M10 10l9 2 16 16-4 4-16-16z" fill="#f6dd9b"/><path d="M38 10l-9 2-16 16 4 4 16-16z" fill="#e2b552"/><path d="M12 36l5-5m19 5l-5-5" stroke="#ff8d98" stroke-width="3" stroke-linecap="round"/><circle cx="24" cy="22" r="4" fill="#2fd08a"/></svg>'
   };
+  ART.chess='<svg class="gi" viewBox="0 0 48 48"><path d="M12 36l5-7 7-6-8 2-4-3 6-9 9-4 3-5 3 8q8 11 3 24z" fill="#efe1c0" stroke="#825c37" stroke-width="2"/><circle cx="23" cy="16" r="1.5" fill="#493727"/><path d="M10 37h28v5H10z" fill="#b08f63"/></svg>';
+  ART.sector='<svg class="gi" viewBox="0 0 48 48"><circle cx="24" cy="26" r="19" fill="#9c793c"/><circle cx="24" cy="23" r="18" fill="#254f44" stroke="#dfc38a" stroke-width="2"/><circle cx="24" cy="12" r="4" fill="#ff827e"/><path d="M34 17v.1m0 11v.1m-10 6v.1m-10-6v.1m0-11v.1" stroke="#93e5bb" stroke-width="7" stroke-linecap="round"/><circle cx="24" cy="23" r="4" fill="#dfc38a"/></svg>';
   var getArt = function (k) { return ART[k] || ART.slots; };
 
   /* =============== НОВАЯ ИГРА: КУРИЦА С МАШИНКАМИ (CHICKEN ROAD) =============== */
@@ -1130,7 +1132,7 @@
         if (card.classList.contains('gc') && !card.querySelector('.gtag')) {
           var gt = document.createElement('span');
           gt.className = 'gtag';
-          gt.textContent = 'ОНЛАЙН';
+          gt.textContent = gk === 'chess' ? 'ВДВОЁМ' : 'ОНЛАЙН';
           card.appendChild(gt);
         }
       }
