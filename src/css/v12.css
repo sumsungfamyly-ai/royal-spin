@@ -3,7 +3,7 @@
 body{background:#07060d!important}
 body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(90% 50% at 15% -5%,rgba(125,184,255,.22),transparent 60%),radial-gradient(80% 50% at 90% 5%,rgba(255,143,216,.20),transparent 60%),radial-gradient(90% 60% at 50% 105%,rgba(125,255,209,.14),transparent 60%);animation:irbg 14s ease-in-out infinite alternate}
 @keyframes irbg{to{filter:hue-rotate(40deg) saturate(1.25)}}
-.card,.gc,.row,.bn,.qc{background:linear-gradient(160deg,rgba(255,255,255,.09),rgba(255,255,255,.025))!important;border:1px solid rgba(255,255,255,.12)!important;position:relative}
+.card,.gc{background:linear-gradient(160deg,rgba(255,255,255,.09),rgba(255,255,255,.025))!important;border:1px solid rgba(255,255,255,.12)!important;position:relative}
 .card::after,.gc::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;background:var(--ir);background-size:300% 300%;animation:irsl 7s linear infinite;opacity:.45;pointer-events:none;-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
 @keyframes irsl{to{background-position:300% 0}}
 .gc img,.gc .ic,.gc .svgic{filter:drop-shadow(0 6px 14px rgba(125,184,255,.35))}
