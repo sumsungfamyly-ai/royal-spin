@@ -1,0 +1,80 @@
+/* v40: Апгрейдер, Онлайн-арена, лента выигрышей, исправления заданий и загрузки */
+
+/* ---------- Онлайн-баннер на главной ---------- */
+#olb{display:flex;align-items:center;gap:14px;width:100%;margin:12px 0 0;padding:14px 16px;border-radius:22px;text-align:left;color:#fff;
+  background:radial-gradient(120% 140% at 0 0,rgba(47,208,138,.22),transparent 55%),#131314;border:1px solid rgba(47,208,138,.35);cursor:pointer}
+#olb .olb-i{flex:none;width:46px;height:46px;border-radius:14px;display:grid;place-items:center;background:rgba(47,208,138,.14);border:1px solid rgba(47,208,138,.4)}
+#olb .olb-i svg{width:26px;height:26px;fill:none;stroke:#2fd08a;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#olb b{display:block;font-size:16px;font-weight:800}
+#olb small{display:block;margin-top:2px;color:#a8a49b;font-size:12.5px}
+#olb .olb-c{margin-left:auto;font-size:22px;color:#2fd08a}
+.ol-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#2fd08a;box-shadow:0 0 0 0 rgba(47,208,138,.6);animation:oldot 1.8s infinite;vertical-align:middle;margin-right:6px}
+@keyframes oldot{70%{box-shadow:0 0 0 8px rgba(47,208,138,0)}100%{box-shadow:0 0 0 0 rgba(47,208,138,0)}}
+
+/* ---------- Экран «Онлайн» ---------- */
+#v-online .oh-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:2px 0 12px}
+#v-online .oh-head h2{margin:0;font-size:22px;font-weight:800}
+.oh-pill{display:inline-flex;align-items:center;padding:7px 12px;border-radius:999px;background:rgba(47,208,138,.12);border:1px solid rgba(47,208,138,.35);color:#7be6b4;font-size:13px;font-weight:700;white-space:nowrap}
+#v-online .oh-note{color:#a8a49b;font-size:13px;line-height:1.45;margin:0 0 12px}
+.oh-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+.oh-g{position:relative;display:flex;flex-direction:column;gap:4px;align-items:flex-start;text-align:left;padding:14px;border-radius:18px;color:#fff;
+  background:#131314;border:1px solid rgba(255,255,255,.08);min-height:92px;transition:transform .12s,border-color .2s;cursor:pointer}
+.oh-g:active{transform:scale(.97)}
+.oh-g:hover{border-color:rgba(226,181,82,.5)}
+.oh-g .e{font-size:26px;line-height:1}
+.oh-g b{font-size:15px;font-weight:800}
+.oh-g small{color:#a8a49b;font-size:11.5px}
+.oh-g .t{position:absolute;top:10px;right:10px;font-size:10px;font-weight:800;letter-spacing:.06em;padding:3px 7px;border-radius:999px;background:rgba(226,181,82,.14);color:#e2b552}
+.oh-g.off{opacity:.45}
+#v-online h3{margin:0 0 10px}
+.oh-feed .fr{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.06);animation:ohin .35s both}
+.oh-feed .fr:last-child{border-bottom:0}
+.oh-feed .av{font-size:22px}
+.oh-feed .n{flex:1;min-width:0}
+.oh-feed .n b{display:block;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.oh-feed .n small{color:#a8a49b;font-size:12px}
+.oh-feed .w{font-weight:800;color:#2fd08a;white-space:nowrap}
+.oh-feed .w i{font-style:normal;color:#e2b552;font-size:12px;margin-left:4px}
+.oh-empty{color:#a8a49b;font-size:13px;padding:6px 0}
+@keyframes ohin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+/* ---------- Апгрейдер ---------- */
+.up-wrap{position:relative;width:236px;height:236px;margin:6px auto 10px}
+.up-dial{width:100%;height:100%;transform:rotate(-90deg)}
+.up-dial circle{fill:none;stroke-width:16}
+.up-dial .bg{stroke:rgba(255,255,255,.08)}
+.up-dial .win{stroke:#2fd08a;stroke-linecap:butt;transition:stroke-dasharray .35s}
+.up-dial .lose{stroke:#3a1d24}
+.up-needle{position:absolute;inset:0;transform:rotate(0deg)}
+.up-needle::before{content:"";position:absolute;left:50%;top:-2px;width:4px;height:34px;margin-left:-2px;border-radius:2px;background:linear-gradient(#fff,#e2b552);box-shadow:0 0 12px rgba(226,181,82,.8)}
+.up-needle::after{content:"";position:absolute;left:50%;top:-8px;margin-left:-7px;border:7px solid transparent;border-top:0;border-bottom:9px solid #fff;transform:rotate(180deg) translateY(-1px)}
+.up-mid{position:absolute;inset:34px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#0d0d0e;border:1px solid rgba(255,255,255,.07)}
+.up-mid .x{font-size:38px;font-weight:900;background:linear-gradient(180deg,#f6dd9b,#d9ab47);-webkit-background-clip:text;background-clip:text;color:transparent;line-height:1}
+.up-mid .ch{margin-top:6px;font-size:13px;color:#a8a49b}
+.up-mid .ch b{color:#fff}
+.up-mid.hit .x{background:none;color:#2fd08a;-webkit-text-fill-color:#2fd08a}
+.up-mid.miss .x{background:none;color:#ff5d73;-webkit-text-fill-color:#ff5d73}
+.up-chips{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:6px 0 10px}
+.up-chips button{padding:10px 0;border-radius:12px;font-weight:800;font-size:14px;background:#1a1a1c;color:#fff;border:1px solid rgba(255,255,255,.08)}
+.up-chips button.on{background:linear-gradient(180deg,#f6dd9b,#d9ab47);color:#2a1d05;border-color:transparent}
+.up-row{display:flex;gap:8px;align-items:center;margin-bottom:6px}
+.up-row input[type=range]{flex:1}
+.up-row output{min-width:64px;text-align:right;font-weight:800}
+.up-info{display:flex;justify-content:space-between;font-size:13px;color:#a8a49b;margin:4px 0 10px}
+.up-info b{color:#fff}
+.up-sec{margin-top:10px;width:100%}
+
+/* ---------- Окно поиска соперника ---------- */
+.ol-search small{color:#a8a49b}
+
+/* ---------- Задания / достижения ---------- */
+.qr.qx.done{opacity:.78}
+.qdone{white-space:nowrap}
+
+/* ---------- Экран загрузки с повтором ---------- */
+#spl .spr-retry{display:none;flex-direction:column;align-items:center;gap:10px;color:#cfc9ba;font:600 14px system-ui;text-align:center;padding:0 24px}
+#spl.slow .spr-retry{display:flex}
+#spl .spr-retry button{padding:11px 22px;border-radius:14px;border:0;font-weight:800;color:#2a1d05;background:linear-gradient(180deg,#f6dd9b,#d9ab47)}
+#toast40{position:fixed;left:50%;bottom:104px;transform:translate(-50%,10px);padding:10px 16px;border-radius:14px;background:#1d1d20;color:#fff;border:1px solid rgba(226,181,82,.4);font-weight:700;font-size:14px;opacity:0;transition:.25s;z-index:900;pointer-events:none}
+#toast40.on{opacity:1;transform:translate(-50%,0)}
+html body button.up-sec{display:block;width:100%;margin-top:10px;padding:14px;border-radius:16px;background:#1a1a1c!important;color:#fff!important;border:1px solid rgba(47,208,138,.4)!important;font-weight:800;font-size:15px}
