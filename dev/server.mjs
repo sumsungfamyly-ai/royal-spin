@@ -12,6 +12,7 @@ const kv = new Map(), exp = new Map();
 const alive = k => { const e = exp.get(k); if (e && e < Date.now()) { kv.delete(k); exp.delete(k); } return kv.has(k); };
 function redis([c, ...a]) {
   c = String(c).toUpperCase();
+  if(c==='MSET'){for(let i=0;i<a.length;i+=2)redis(['SET',a[i],a[i+1]]);return 'OK'}
   if (c === 'GET') return alive(a[0]) ? kv.get(a[0]) : null;
   if (c === 'SET') {
     const [k, v, ...o] = a; const nx = o.includes('NX'); if (nx && alive(k)) return null;

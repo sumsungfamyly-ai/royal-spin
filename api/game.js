@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { get, set, setex, del, sadd, srem, smembers, mget, incr, lock, once, zadd, zclean, zcard, lpushtrim, lrange } from '../lib/db.js';
+import { savePair, get, set, setex, del, sadd, srem, smembers, mget, incr, lock, once, zadd, zclean, zcard, lpushtrim, lrange } from '../lib/db.js';
 import { verify, tg } from '../lib/tg.js';
 import { getSettings } from '../lib/settings.js';
 import { SHOP, SHOP_CATS } from '../lib/shop.js';
@@ -266,15 +266,17 @@ export default async function handler(req, res) {
       throw new E('Игрок сейчас занят, попробуй ещё раз', 429);
     };
     let p = await load(u.id);
+    if (!p && !need) throw new E('Сначала открой главный экран',409);
     if (!p) {
       p = norm({ id: u.id, name: u.first_name || u.username || 'Игрок', balance: S.startBalance, banned: false, created: Date.now(), bonusAt: 0, wins: 0, games: 0 });
       dirty[String(u.id)] = p; await sadd('users', String(u.id));
-      const rf = await get('ref:' + u.id);
+      const rf = await get('ref:' + u.id) || /^ref_(\d+)$/.exec(new URLSearchParams(b.initData).get('start_param') || '')?.[1];
       if (rf && String(rf) !== String(u.id)) {
         const R = await xload(rf);
-        if (R) {
+        if (R && !R.banned) {
           p.balance += S.refBonus; R.balance += S.refBonus; R.refs += 1; p.friends.push(String(rf)); R.friends.push(String(u.id)); p.refBy = String(rf);
-          try { await tg('sendMessage', { chat_id: rf, text: `🎉 По твоей ссылке пришёл друг! +${S.refBonus} 🪙` }); } catch {}
+          await savePair(p,R); delete dirty[String(rf)];
+
         }
         await del('ref:' + u.id);
       }
@@ -576,6 +578,8 @@ export default async function handler(req, res) {
       if (r[0].s === r[1].s && r[1].s === r[2].s) { win = Math.round(bt * r[0].m); kind = 'triple'; hit = [0, 1, 2]; }
       else for (const [i, j] of [[0, 1], [1, 2], [0, 2]]) if (r[i].s === r[j].s) { win = Math.floor(bt * (r[i].p || 0)); if (win > 0) { kind = 'pair'; hit = [i, j]; } break; }
       p.balance += win; await settle('slots', bt, win); out = { reels: r.map(x => x.s), win, kind, hit };
+    } else if (a === 'sector') {
+      on('sector'); const bt=stake(b.bet), slot=rnd(6), mult=Math.floor(6/5*(1-S.edge/100)*100)/100, win=slot?Math.floor(bt*mult):0; p.balance+=win-bt; await settle('sector',bt,win); out={slot,win,mult};
     } else if (a === 'flip') {
       on('flip'); const bt = stake(b.bet); p.balance -= bt;
       const won = rnd(10000) < S.flipChance * 100, win = won ? bt * 2 : 0;
