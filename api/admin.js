@@ -3,7 +3,7 @@ import { get, set, del, sadd, srem, smembers, mget, num, lock } from '../lib/db.
 import { tg, verify } from '../lib/tg.js';
 import { getSettings, saveSettings } from '../lib/settings.js';
 
-const GS = ['slots', 'flip', 'dice', 'roulette', 'crash', 'mines', 'blackjack', 'rps', 'hilo', 'durak', 'duel', 'plinko', 'blockblast', 'checkers', 'connect4', 'coblast', 'comines'];
+const GS = ['slots', 'flip', 'dice', 'roulette', 'crash', 'mines', 'blackjack', 'rps', 'hilo', 'durak', 'duel', 'plinko', 'blockblast', 'checkers', 'connect4', 'coblast', 'comines', 'upgrader'];
 const secret = () => (process.env.ADMIN_PASSWORD || '') + '|' + (process.env.BOT_TOKEN || '');
 const sign = e => e + '.' + crypto.createHmac('sha256', secret()).update(String(e)).digest('hex');
 const eq = (a, b) => { a = Buffer.from(String(a)); b = Buffer.from(String(b)); return a.length === b.length && crypto.timingSafeEqual(a, b); };

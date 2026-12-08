@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { get, set, setex, del, sadd, srem, smembers, mget, incr, lock, once } from '../lib/db.js';
+import { get, set, setex, del, sadd, srem, smembers, mget, incr, lock, once, zadd, zclean, zcard, lpushtrim, lrange } from '../lib/db.js';
 import { verify, tg } from '../lib/tg.js';
 import { getSettings } from '../lib/settings.js';
 import { SHOP, SHOP_CATS } from '../lib/shop.js';
@@ -159,9 +159,9 @@ const draw = () => ({ r: rnd(13) + 1, s: rnd(4) });
 const val = h => { let t = 0, a = 0; for (const c of h) { t += c.r > 10 ? 10 : c.r === 1 ? 11 : c.r; if (c.r === 1) a++; } while (t > 21 && a) { t -= 10; a--; } return t; };
 const bjView = g => ({ player: g.player, dealer: [g.dealer[0]], pv: val(g.player) });
 /* ---- ДУЭЛИ НА УДАЧУ: в любой игре у каждого игрока свой бросок, побеждает лучший результат ---- */
-const LUCK = ['slots', 'flip', 'roulette', 'plinko', 'crash', 'wheel', 'mines', 'hilo', 'blackjack'];
+const LUCK = ['slots', 'flip', 'roulette', 'plinko', 'crash', 'wheel', 'mines', 'hilo', 'blackjack', 'upgrader'];
 const DUEL_TYPES = ['dice', 'card', 'rps', ...LUCK];
-const DUEL_NAME = { dice: 'Кости', card: 'Старшая карта', rps: 'Камень-ножницы-бумага', slots: 'Слоты', flip: 'Монетка', roulette: 'Рулетка', plinko: 'Плинко', crash: 'Краш', wheel: 'Колесо', mines: 'Мины', hilo: 'Хай-Лоу', blackjack: 'Блэкджек' };
+const DUEL_NAME = { dice: 'Кости', card: 'Старшая карта', rps: 'Камень-ножницы-бумага', slots: 'Слоты', flip: 'Монетка', roulette: 'Рулетка', plinko: 'Плинко', crash: 'Краш', wheel: 'Колесо', mines: 'Мины', hilo: 'Хай-Лоу', blackjack: 'Блэкджек', upgrader: 'Апгрейдер' };
 const luckRoll = (type, S) => {
   if (type === 'slots') {
     const r = [pickSym(S.symbols), pickSym(S.symbols), pickSym(S.symbols)]; let v = 0;
@@ -179,6 +179,7 @@ const luckRoll = (type, S) => {
     while (steps < 10) { const hi = c <= 7, nx = rnd(13) + 1; if (hi ? nx > c : nx < c) { steps++; c = nx; } else break; }
     return { v: steps, steps };
   }
+  if (type === 'upgrader') { const m = [1.5, 2, 3, 5][rnd(4)], hit = rnd(10000) < (100 - S.edge) / m * 100; return { v: hit ? m : 0, mult: m, hit }; }
   if (type === 'blackjack') {
     const h = [draw(), draw()]; if (val(h) === 21) return { v: 22, total: 21, bj: true };
     while (val(h) < 17) h.push(draw());
@@ -246,7 +247,7 @@ export default async function handler(req, res) {
       if (b.rev === undefined) { const oid = m[other(role)], o = oid === 'bot' ? { id: 'bot', nick: 'Бот', avatar: '🤖', xp: 2000 } : await get('user:' + oid); if (o) out0.opp = { id: String(o.id), nick: o.nick || o.name, avatar: o.avatar || '😎', level: lvl(o.xp) }; }
       return res.json(out0);
     }
-    const NOLOCK = ['top', 'social', 'crash_poll', 'resume', 'bonus_info', 'history'], need = !NOLOCK.includes(b.action);
+    const NOLOCK = ['top', 'social', 'crash_poll', 'resume', 'history', 'online'], need = !NOLOCK.includes(b.action);
     if (need) { for (let i = 0; i < 14 && !lk; i++) { if (await lock('lock:' + u.id, 6)) lk = 'lock:' + u.id; else await sleep(110); } if (!lk) throw new E('Сервер занят, попробуй ещё раз', 429); }
     const [S, raw] = await Promise.all([getSettings(), get('user:' + u.id)]);
     const dirty = {};
@@ -278,7 +279,7 @@ export default async function handler(req, res) {
     p.name = u.first_name || u.username || p.name || 'Игрок'; p.lastSeen = Date.now();
     const me = String(p.id);
     const tzo = Math.max(-840, Math.min(840, Math.round(Number(b.tz)) || 0)), today = () => new Date(Date.now() - tzo * 60000).toISOString().slice(0, 10);
-    let save = need;
+    let save = need, healed = false;
     let out = {};
 
     const on = g => { if (!S.games[g]) throw new E('Игра отключена'); };
@@ -403,6 +404,7 @@ export default async function handler(req, res) {
     const settle = async (g, bet, win) => {
       p.games++; p.xp += Math.min(bet, 500); track(p, g, bet, win);
       if (win > bet) { p.wins++; if (win > p.biggest) p.biggest = win; }
+      if (win >= 500 && win >= bet * 5) pend.push(lpushtrim('feed', { n: p.nick || p.name, a: p.avatar, g, w: win, x: +(win / bet).toFixed(1), t: Date.now() }, 30).catch(() => {}));
       pend.push(Promise.all([incr(`g:${g}:bets`, bet), incr(`g:${g}:payouts`, win), incr(`g:${g}:n`, 1)]));
     };
     const bjFinish = async x => {
@@ -490,20 +492,30 @@ export default async function handler(req, res) {
       const r = Math.round(S.dailyBonus * STREAK[(p.streak - 1) % 7]); p.balance += r;
       out = { msg: `+${r} фишек! Серия: ${p.streak} дн.`, reward: r, info: info() };
     } else if (a === 'bonus_info') {
+      // лечим рассинхрон: награда за достижение уже выдана (есть метка claim:a), а в профиле флага нет — раньше кнопка «+100» висела вечно
+      const need2 = ACH.filter(x => !p.ach[x.id] && x.k(p) >= x.n);
+      if (need2.length) { const fl = await mget(need2.map(x => 'claim:a:' + me + ':' + x.id)); need2.forEach((x, i) => { if (fl[i]) { p.ach[x.id] = 1; healed = true; } }); }
       out = info();
     } else if (a === 'quest_claim') {
       if (p.q.d !== today()) p.q = newQ(today()); qfix(p.q);
       const tasks = dailyTasks(today(), S.games), id = String(b.id), q = id === 'chest' ? QCHEST : tasks.find(x => x.id === id); if (!q) throw new E('Задание не найдено');
       if (p.q.done.includes(q.id)) throw new E('Награда уже получена');
       if (id === 'chest') { if (!tasks.every(x => p.q.done.includes(x.id))) throw new E('Сначала забери награды за все задания'); } else if (q.v(p.q) < q.n) throw new E('Задание ещё не выполнено');
-      if (!(await once('claim:q:' + me + ':' + today() + ':' + q.id, 172800))) throw new E('Награда уже получена');
-      p.q.done.push(q.id); p.balance += q.r; out = { msg: `+${q.r} фишек!`, reward: q.r, info: info() };
+      if (!(await once('claim:q:' + me + ':' + today() + ':' + q.id, 172800))) { p.q.done.push(q.id); healed = true; out = { msg: 'Награда уже получена ✓', reward: 0, already: true, info: info() }; }
+      else { p.q.done.push(q.id); p.balance += q.r; out = { msg: `+${q.r} фишек!`, reward: q.r, info: info() }; }
     } else if (a === 'ach_claim') {
       const x = ACH.find(y => y.id === b.id); if (!x) throw new E('Достижение не найдено');
-      if (p.ach[x.id]) throw new E('Награда уже получена');
-      if (x.k(p) < x.n) throw new E('Достижение ещё не получено');
-      if (!(await once('claim:a:' + me + ':' + x.id, 0))) throw new E('Награда уже получена');
-      p.ach[x.id] = 1; p.balance += x.r; out = { msg: `+${x.r} фишек!`, reward: x.r, info: info() };
+      const already = () => { p.ach[x.id] = 1; healed = true; out = { msg: 'Награда уже получена ✓', reward: 0, already: true, info: info() }; };
+      if (p.ach[x.id]) already();
+      else {
+        if (x.k(p) < x.n) throw new E('Достижение ещё не получено');
+        if (!(await once('claim:a:' + me + ':' + x.id, 0))) already();
+        else { p.ach[x.id] = 1; p.balance += x.r; out = { msg: `+${x.r} фишек!`, reward: x.r, info: info() }; }
+      }
+    } else if (a === 'online') {
+      const now = Date.now(); await zadd('online', now, me); await zclean('online', now - 70000);
+      const [n, feed] = await Promise.all([zcard('online'), lrange('feed', 12)]);
+      out = { online: n, feed };
     } else if (a === 'history') {
       out = { hist: p.hist };
     } else if (a === 'hilo_start') {
@@ -660,6 +672,12 @@ export default async function handler(req, res) {
       on('wheel'); if (p.balance < S.wheelCost) throw new E('Недостаточно фишек');
       p.balance -= S.wheelCost; let r = rnd(WT2.reduce((x, y) => x + y, 0)), idx = 0; while (r >= WT2[idx]) { r -= WT2[idx]; idx++; }
       const win = WHEEL2[idx]; p.balance += win; await settle('wheel', S.wheelCost, win); out = { idx, prize: win };
+    } else if (a === 'upgrade') {
+      on('upgrader'); const bt = stake(b.bet), mult = Math.round(Number(b.mult) * 100) / 100;
+      if (!(mult >= 1.2 && mult <= 100)) throw new E('Множитель от x1.2 до x100');
+      const chance = Math.min(95, (100 - S.edge) / mult); if (chance < 0.5) throw new E('Слишком маленький шанс, выбери множитель поменьше');
+      p.balance -= bt; const roll = rnd(1000000) / 10000, won = roll < chance, win = won ? Math.floor(bt * mult) : 0;
+      p.balance += win; await settle('upgrader', bt, win); out = { roll: +roll.toFixed(2), chance: +chance.toFixed(2), mult, won, win };
     } else if (a === 'rps') {
       on('rps'); const bt = stake(b.bet); if (!['r', 'p', 's'].includes(b.move)) throw new E('Выбери ход');
       p.balance -= bt; const bot = ['r', 'p', 's'][rnd(3)];
@@ -746,6 +764,47 @@ export default async function handler(req, res) {
       if (a === 'durak_accept') { m.rev = prevRev + 1; m.mv = Date.now(); }
       await set('durak:' + m.id, m); if (m.tid && m.status === 'done' && prevSt !== 'done') { try { await tAdvance(m); } catch {} }
       out = { durak: m.hands ? dView(m, role) : { id: m.id, status: m.status, bet: m.bet, role, w: m.w, rev: m.rev } };
+    } else if (a === 'dk_join' || a === 'dk_state' || a === 'dk_cancel') {
+      // быстрый подбор живого соперника в Дурака (если за время ожидания никого нет, играем с ботом)
+      on('durak');
+      const dkLock = async key => { for (let i = 0; i < 8 && !mlk; i++) { if (await lock('dklock:' + key, 6)) mlk = 'dklock:' + key; else await sleep(120); } if (!mlk) throw new E('Подожди секунду…', 429); };
+      const dkFind = async key => { for (const id of await smembers(key)) { if (id === me) continue; const q = await get('dk:' + id); if (!q || q.k !== key) { await srem(key, id); continue; } if (Date.now() - q.t > 4 * MMW || !(await get('dkh:' + id))) continue; return { id, q }; } return null; };
+      const dkClear = async (key, id) => { await srem(key, id); await del('dk:' + id); await del('dkh:' + id); };
+      const dkBot = q => { const m = dNew(crypto.randomBytes(4).toString('hex'), me, 'bot', q.bet); if (m.turn === 'b') m.botAt = Date.now() + 2000 + rnd(1200); return m; };
+      if (a === 'dk_join') {
+        const bt = stake(b.bet), old = await get('dk:' + me);
+        if (old) { if (await get('dkh:' + me)) throw new E('Ты уже ищешь соперника'); await dkClear(old.k, me); p.balance += old.bet; }
+        const key = 'dkq:' + bt; await dkLock(key); const best = await dkFind(key); p.balance -= bt;
+        if (best) {
+          const o = await xload(best.id), m = dNew(crypto.randomBytes(4).toString('hex'), best.id, me, bt);
+          await dkClear(key, best.id); await set('durak:' + m.id, m); p.dq = [...p.dq, m.id].slice(-20); o.dq = [...(o.dq || []), m.id].slice(-20);
+          await setex('dkr:' + best.id, { id: m.id }, 3600); out = { durakId: m.id, opp: { nick: o.nick || o.name, avatar: o.avatar } };
+        } else { const w = Math.round(MMW * (0.75 + Math.random() * 0.5)); await Promise.all([set('dk:' + me, { k: key, t: Date.now(), bet: bt, w }), sadd(key, me), setex('dkh:' + me, 1, 8)]); out = { queued: true, wait: Math.round(w / 1000) }; }
+      } else if (a === 'dk_state') {
+        const r = await get('dkr:' + me);
+        if (r) { await del('dkr:' + me); out = { durakId: r.id }; }
+        else {
+          const q = await get('dk:' + me);
+          if (!q) out = { idle: true };
+          else if (Date.now() - q.t < q.w) { await setex('dkh:' + me, 1, 8); out = { queued: true, left: Math.ceil((q.w - (Date.now() - q.t)) / 1000) }; }
+          else {
+            await dkLock(q.k); const r2 = await get('dkr:' + me), q2 = await get('dk:' + me);
+            if (r2) { await del('dkr:' + me); out = { durakId: r2.id }; }
+            else if (!q2) out = { idle: true };
+            else {
+              const best = await dkFind(q2.k);
+              if (best) { const o = await xload(best.id), m = dNew(crypto.randomBytes(4).toString('hex'), best.id, me, q2.bet); await dkClear(q2.k, best.id); await dkClear(q2.k, me); await set('durak:' + m.id, m); p.dq = [...p.dq, m.id].slice(-20); o.dq = [...(o.dq || []), m.id].slice(-20); await setex('dkr:' + best.id, { id: m.id }, 3600); out = { durakId: m.id }; }
+              else { await dkClear(q2.k, me); const m = dkBot(q2); p.dq = [...p.dq, m.id].slice(-20); await set('durak:' + m.id, m); out = { durakId: m.id, bot: true }; }
+            }
+          }
+        }
+      } else {
+        const q = await get('dk:' + me); if (q) await dkLock(q.k);
+        const r = await get('dkr:' + me), q3 = await get('dk:' + me);
+        if (r) { await del('dkr:' + me); out = { durakId: r.id }; }
+        else if (q3) { await dkClear(q3.k, me); p.balance += q3.bet; out = { cancelled: true }; }
+        else out = { idle: true };
+      }
     } else if (a === 'duel_bot') {
       const type = String(b.type);
       if (!DUEL_TYPES.includes(type)) throw new E('Неизвестная игра'); on(type === 'card' ? 'duel' : type);
@@ -1033,7 +1092,7 @@ export default async function handler(req, res) {
     } else throw new E('unknown action');
 
     p.seen = Date.now();
-    await Promise.all([...pend, ...(save ? Object.entries(dirty).map(([id, x]) => set('user:' + id, x)) : [])]);
+    await Promise.all([...pend, ...(save || healed ? Object.entries(dirty).map(([id, x]) => set('user:' + id, x)) : [])]);
     await relAll();
     res.json({ build: BUILD, me: pub(p, lvlUp), act: { mines: !!p.mines, hilo: !!p.hilo, bj: !!p.bj, bb: !!p.bb, crash: !!(p.crash && crashM((Date.now() - p.crash.start) / 1000) < p.crash.cp) }, ...out });
   } catch (e) {
