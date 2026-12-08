@@ -44,7 +44,7 @@
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const f=n=>Number(n).toLocaleString('ru'),sleep=ms=>new Promise(z=>setTimeout(z,ms));
-const GN={slots:'🎰 Слоты',flip:'🪙 Монетка',dice:'🎲 Кости',roulette:'🎡 Рулетка',crash:'🚀 Краш',mines:'💣 Мины',blackjack:'🃏 Блэкджек',rps:'✊ КНБ',hilo:'🔺 Хай-Лоу',durak:'🃏 Дурак',plinko:'🔮 Плинко',checkers:'♟️ Шашки',connect4:'🔴 Четыре в ряд',coblast:'🧩 Блок Бласт вдвоём',comines:'💣 Мины вдвоём',blockblast:'🧩 Блок Бласт',wheel:'🎁 Колесо',duel:'⚔️ Дуэли',upgrader:'⬆️ Апгрейдер'};
+const GN={slots:'🎰 Слоты',flip:'🪙 Монетка',dice:'🎲 Кости',roulette:'🎡 Рулетка',crash:'🚀 Краш',mines:'💣 Мины',blackjack:'🃏 Блэкджек',rps:'✊ КНБ',hilo:'🔺 Хай-Лоу',durak:'🃏 Дурак',plinko:'🔮 Плинко',checkers:'♟️ Шашки',connect4:'🔴 Четыре в ряд',coblast:'🧩 Блок Бласт вдвоём',comines:'💣 Мины вдвоём',blockblast:'🧩 Блок Бласт',wheel:'🎁 Колесо',duel:'⚔️ Дуэли',upgrader:'⬆️ Апгрейдер',chicken:'🐔 Курица'};
 const TABS=[['st','📊','Дашборд'],['us','👥','Игроки'],['lb','🏆','Рейтинг'],['gm','🎮','Игры'],['pr','🎟','Промокоды'],['br','📣','Рассылка'],['se','⚙️','Настройки']];
 const TGW=window.Telegram&&Telegram.WebApp;let T=localStorage.tk||'',INIT=(TGW&&TGW.initData)||'',cur='st';
 try{TGW&&TGW.ready();TGW&&TGW.expand()}catch(e){}

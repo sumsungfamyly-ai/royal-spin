@@ -159,9 +159,12 @@ const draw = () => ({ r: rnd(13) + 1, s: rnd(4) });
 const val = h => { let t = 0, a = 0; for (const c of h) { t += c.r > 10 ? 10 : c.r === 1 ? 11 : c.r; if (c.r === 1) a++; } while (t > 21 && a) { t -= 10; a--; } return t; };
 const bjView = g => ({ player: g.player, dealer: [g.dealer[0]], pv: val(g.player) });
 /* ---- ДУЭЛИ НА УДАЧУ: в любой игре у каждого игрока свой бросок, побеждает лучший результат ---- */
-const LUCK = ['slots', 'flip', 'roulette', 'plinko', 'crash', 'wheel', 'mines', 'hilo', 'blackjack', 'upgrader'];
+const CHK_LANES = 7, CHK_P = { easy: 0.75, mid: 0.60, hard: 0.45, insane: 0.30 };
+const chkMult = (d, st, edge) => Math.floor(Math.pow(1 / (CHK_P[d] || 0.75), st) * (1 - edge / 100) * 100) / 100;
+const chkSteps = (d, edge) => Array.from({ length: CHK_LANES }, (_, i) => chkMult(d, i + 1, edge));
+const LUCK = ['slots', 'flip', 'roulette', 'plinko', 'crash', 'wheel', 'mines', 'hilo', 'blackjack', 'upgrader', 'chicken'];
 const DUEL_TYPES = ['dice', 'card', 'rps', ...LUCK];
-const DUEL_NAME = { dice: 'Кости', card: 'Старшая карта', rps: 'Камень-ножницы-бумага', slots: 'Слоты', flip: 'Монетка', roulette: 'Рулетка', plinko: 'Плинко', crash: 'Краш', wheel: 'Колесо', mines: 'Мины', hilo: 'Хай-Лоу', blackjack: 'Блэкджек', upgrader: 'Апгрейдер' };
+const DUEL_NAME = { dice: 'Кости', card: 'Старшая карта', rps: 'Камень-ножницы-бумага', slots: 'Слоты', flip: 'Монетка', roulette: 'Рулетка', plinko: 'Плинко', crash: 'Краш', wheel: 'Колесо', mines: 'Мины', hilo: 'Хай-Лоу', blackjack: 'Блэкджек', upgrader: 'Апгрейдер', chicken: 'Курица' };
 const luckRoll = (type, S) => {
   if (type === 'slots') {
     const r = [pickSym(S.symbols), pickSym(S.symbols), pickSym(S.symbols)]; let v = 0;
@@ -180,6 +183,7 @@ const luckRoll = (type, S) => {
     return { v: steps, steps };
   }
   if (type === 'upgrader') { const m = [1.5, 2, 3, 5][rnd(4)], hit = rnd(10000) < (100 - S.edge) / m * 100; return { v: hit ? m : 0, mult: m, hit }; }
+  if (type === 'chicken') { let steps = 0; while (steps < CHK_LANES && rnd(10000) < 6200) steps++; const mult = steps ? chkMult('mid', steps, S.edge) : 0; return { v: mult, steps, mult }; }
   if (type === 'blackjack') {
     const h = [draw(), draw()]; if (val(h) === 21) return { v: 22, total: 21, bj: true };
     while (val(h) < 17) h.push(draw());
@@ -678,6 +682,32 @@ export default async function handler(req, res) {
       const chance = Math.min(95, (100 - S.edge) / mult); if (chance < 0.5) throw new E('Слишком маленький шанс, выбери множитель поменьше');
       p.balance -= bt; const roll = rnd(1000000) / 10000, won = roll < chance, win = won ? Math.floor(bt * mult) : 0;
       p.balance += win; await settle('upgrader', bt, win); out = { roll: +roll.toFixed(2), chance: +chance.toFixed(2), mult, won, win };
+    } else if (a === 'chicken_start') {
+      on('chicken'); if (p.chicken) { await settle('chicken', p.chicken.bet, 0); p.chicken = null; }
+      const bt = stake(b.bet), diff = ['easy', 'mid', 'hard', 'insane'].includes(b.diff) ? b.diff : 'easy';
+      p.balance -= bt; p.chicken = { bet: bt, diff, step: 0, mult: 1 };
+      out = { chicken: { bet: bt, diff, step: 0, mult: 1, steps: chkSteps(diff, S.edge) } };
+    } else if (a === 'chicken_step') {
+      on('chicken'); const c = p.chicken; if (!c) throw new E('Раунд не начат');
+      const ok = rnd(10000) < Math.round((CHK_P[c.diff] || 0.75) * 10000);
+      if (!ok) {
+        const lane = c.step + 1, car = rnd(5);
+        await settle('chicken', c.bet, 0); p.chicken = null;
+        out = { boom: true, step: lane, car };
+      } else {
+        c.step++; c.mult = chkMult(c.diff, c.step, S.edge);
+        if (c.step >= CHK_LANES) {
+          const win = Math.floor(c.bet * c.mult); p.balance += win; await settle('chicken', c.bet, win); p.chicken = null;
+          out = { cashed: true, finish: true, step: c.step, mult: c.mult, win };
+        } else {
+          out = { safe: true, step: c.step, mult: c.mult, nextMult: chkMult(c.diff, c.step + 1, S.edge), win: Math.floor(c.bet * c.mult) };
+        }
+      }
+    } else if (a === 'chicken_cash') {
+      const c = p.chicken; if (!c || !c.step) throw new E('Сделай хотя бы один шаг');
+      const mult = c.mult, step = c.step, win = Math.floor(c.bet * mult);
+      p.balance += win; await settle('chicken', c.bet, win); p.chicken = null;
+      out = { cashed: true, step, mult, win };
     } else if (a === 'rps') {
       on('rps'); const bt = stake(b.bet); if (!['r', 'p', 's'].includes(b.move)) throw new E('Выбери ход');
       p.balance -= bt; const bot = ['r', 'p', 's'][rnd(3)];
@@ -690,7 +720,7 @@ export default async function handler(req, res) {
       let r = rnd(WT.reduce((x, y) => x + y, 0)), idx = 0; while (r >= WT[idx]) { r -= WT[idx]; idx++; }
       p.balance += WHEEL[idx]; p.wheelAt = Date.now(); out = { idx, prize: WHEEL[idx] };
     } else if (a === 'resume') {
-      out = { hilo: p.hilo ? hv(p.hilo) : null, bj: p.bj ? bjView(p.bj) : null, mines: p.mines ? { bet: p.mines.bet, cnt: p.mines.cnt, open: p.mines.open, mult: p.mines.open.length ? minesMult(p.mines.cnt, p.mines.open.length, S.edge) : 1 } : null };
+      out = { hilo: p.hilo ? hv(p.hilo) : null, bj: p.bj ? bjView(p.bj) : null, mines: p.mines ? { bet: p.mines.bet, cnt: p.mines.cnt, open: p.mines.open, mult: p.mines.open.length ? minesMult(p.mines.cnt, p.mines.open.length, S.edge) : 1 } : null, chicken: p.chicken ? { bet: p.chicken.bet, diff: p.chicken.diff, step: p.chicken.step, mult: p.chicken.mult, steps: chkSteps(p.chicken.diff, S.edge) } : null };
     } else if (a === 'social') {
       const ms = (await mget(p.mq.slice(-12).map(i => 'match:' + i))).filter(Boolean);
       const dms = (await mget(p.dq.slice(-8).map(i => 'durak:' + i))).filter(Boolean).reverse();
@@ -1094,7 +1124,7 @@ export default async function handler(req, res) {
     p.seen = Date.now();
     await Promise.all([...pend, ...(save || healed ? Object.entries(dirty).map(([id, x]) => set('user:' + id, x)) : [])]);
     await relAll();
-    res.json({ build: BUILD, me: pub(p, lvlUp), act: { mines: !!p.mines, hilo: !!p.hilo, bj: !!p.bj, bb: !!p.bb, crash: !!(p.crash && crashM((Date.now() - p.crash.start) / 1000) < p.crash.cp) }, ...out });
+    res.json({ build: BUILD, me: pub(p, lvlUp), act: { mines: !!p.mines, hilo: !!p.hilo, bj: !!p.bj, bb: !!p.bb, chicken: !!p.chicken, crash: !!(p.crash && crashM((Date.now() - p.crash.start) / 1000) < p.crash.cp) }, ...out });
   } catch (e) {
     await relAll();
     res.status(e instanceof E ? e.code : 500).json({ error: e.message });
