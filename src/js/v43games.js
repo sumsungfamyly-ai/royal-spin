@@ -1,0 +1,181 @@
+/* v43: прорисованный револьвер и «Русская рулетка», новая 3D-монетка. */
+;(function () {
+  'use strict';
+  var V = window.V43, E = V.E, fm = V.fm, anim = V.anim, buzz = V.buzz, Z = V.Z;
+
+  /* ===================== РЕВОЛЬВЕР (вид сбоку) ===================== */
+  V.revolverSvg = function (id) {
+    var u = 'rv' + id;
+    return '<svg class="gun43" viewBox="0 0 340 172" aria-hidden="true"><defs>' +
+      '<linearGradient id="' + u + 's" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f7fa"/><stop offset=".35" stop-color="#aeb7c1"/><stop offset=".62" stop-color="#56606b"/><stop offset="1" stop-color="#9aa4ae"/></linearGradient>' +
+      '<linearGradient id="' + u + 'b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5d6672"/><stop offset=".5" stop-color="#2a3038"/><stop offset="1" stop-color="#14181d"/></linearGradient>' +
+      '<linearGradient id="' + u + 'c" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d6dce2"/><stop offset=".45" stop-color="#7b8590"/><stop offset="1" stop-color="#2c333b"/></linearGradient>' +
+      '<linearGradient id="' + u + 'w" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a5622e"/><stop offset=".5" stop-color="#6e3a17"/><stop offset="1" stop-color="#3f1f0b"/></linearGradient>' +
+      '<pattern id="' + u + 'k" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 3h6M3 0v6" stroke="#2a1306" stroke-width=".9" opacity=".55"/></pattern>' +
+      '<radialGradient id="' + u + 'f"><stop offset="0" stop-color="#fff"/><stop offset=".25" stop-color="#fff3a6"/><stop offset=".55" stop-color="#ffab2e"/><stop offset="1" stop-color="#ff4d00" stop-opacity="0"/></radialGradient>' +
+      '</defs>' +
+      '<g class="gbody43">' +
+      '<rect x="150" y="57" width="168" height="19" rx="3" fill="url(#' + u + 's)"/>' +
+      '<rect x="150" y="51" width="162" height="7" rx="2" fill="url(#' + u + 'b)"/>' +
+      '<path d="M303 51l4-7h5l1 7z" fill="#2a3038"/>' +
+      '<rect x="158" y="76" width="106" height="10" rx="5" fill="url(#' + u + 'b)"/><circle cx="262" cy="81" r="4" fill="#9aa4ae"/>' +
+      '<path d="M86 47h68v10H96l-6 6z" fill="url(#' + u + 'b)"/>' +
+      '<g class="cyl43"><rect x="100" y="52" width="52" height="46" rx="7" fill="url(#' + u + 'c)"/>' +
+      '<path class="flute43" d="M104 61h44M104 75h44M104 89h44" stroke="#3b434c" stroke-width="5" stroke-linecap="round" opacity=".7"/>' +
+      '<path d="M104 56h44" stroke="#fff" stroke-width="1.4" opacity=".6"/></g>' +
+      '<path d="M88 56h12v42h50v-6h10v14l-38 5H96l-8-6z" fill="url(#' + u + 'b)"/>' +
+      '<g class="ham43"><path d="M92 62L78 44l-11-5 3 8 15 18z" fill="url(#' + u + 's)" stroke="#1d2126" stroke-width="1.2"/><path d="M68 40l-3-3 4-1 4 3z" fill="#1d2126"/></g>' +
+      '<path d="M96 106l28 3-4 41c-1 9-6 13-15 13l-26-2c-9-1-12-7-10-15l14-40z" fill="url(#' + u + 'w)"/>' +
+      '<path d="M96 106l28 3-4 41c-1 9-6 13-15 13l-26-2c-9-1-12-7-10-15l14-40z" fill="url(#' + u + 'k)"/>' +
+      '<circle cx="101" cy="132" r="4.5" fill="#d8b45a" stroke="#6b4b14"/>' +
+      '<path d="M114 106c1 22 12 28 26 24 9-3 11-12 10-25" fill="none" stroke="url(#' + u + 'b)" stroke-width="5" stroke-linecap="round"/>' +
+      '<path class="trg43" d="M129 106c-3 8-1 15 5 19" fill="none" stroke="#c9d1d9" stroke-width="3.4" stroke-linecap="round"/>' +
+      '</g>' +
+      '<g class="flash43"><circle cx="328" cy="66" r="24" fill="url(#' + u + 'f)"/><path d="M318 66l34-10-14 10 16 8-36-3z" fill="#ffe36b"/><path d="M318 66l26-22-8 18z M318 66l24 24-12-14z" fill="#ffb02e"/></g>' +
+      '<g class="smoke43"><circle cx="330" cy="62" r="8"/><circle cx="340" cy="56" r="11"/><circle cx="326" cy="50" r="7"/></g>' +
+      '</svg>';
+  };
+  /* ===================== БАРАБАН (вид спереди) ===================== */
+  V.drumSvg = function (id) {
+    var u = 'dr' + id, ch = '';
+    for (var i = 0; i < 6; i++) { var a = (i * 60 - 90) * Math.PI / 180, x = 50 + 28 * Math.cos(a), y = 50 + 28 * Math.sin(a); ch += '<g class="ch43" data-i="' + i + '"><circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="11" fill="#0b0d10" stroke="#5e6771" stroke-width="1.6"/><circle class="bul43" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="8.4" fill="url(#' + u + 'g)"/><circle class="pri43" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="3.4" fill="#e9c66c" stroke="#8a5d14" stroke-width=".8"/><path class="spent43" d="M' + (x - 5).toFixed(1) + ' ' + (y - 5).toFixed(1) + 'l10 10m0-10l-10 10" stroke="#59636e" stroke-width="2"/></g>'; }
+    return '<svg viewBox="0 0 100 100" class="drum43"><defs><radialGradient id="' + u + 'g" cx=".38" cy=".35"><stop offset="0" stop-color="#fff2b8"/><stop offset=".45" stop-color="#e0a93c"/><stop offset="1" stop-color="#7d4d0c"/></radialGradient><radialGradient id="' + u + 's" cx=".4" cy=".3"><stop offset="0" stop-color="#e9eef3"/><stop offset=".6" stop-color="#7d8792"/><stop offset="1" stop-color="#363d45"/></radialGradient></defs>' +
+      '<path d="M50 3l5 6h-10z" fill="#ff5a4d"/><g class="rot43"><circle cx="50" cy="50" r="46" fill="url(#' + u + 's)" stroke="#2a3038" stroke-width="2"/>' +
+      [0, 1, 2, 3, 4, 5].map(function (i) { var a = (i * 60 - 60) * Math.PI / 180; return '<circle cx="' + (50 + 43 * Math.cos(a)).toFixed(1) + '" cy="' + (50 + 43 * Math.sin(a)).toFixed(1) + '" r="5" fill="#3b434c"/>'; }).join('') +
+      ch + '<circle cx="50" cy="50" r="8" fill="#2a3038" stroke="#9aa4ae" stroke-width="1.5"/><circle cx="50" cy="50" r="3" fill="#c9d1d9"/></g></svg>';
+  };
+  // o: { loaded:[...]|null, bullet: n|null, spent: n, at: n }
+  V.drumSet = function (wrap, o) {
+    if (!wrap) return; var svg = wrap.querySelector('.drum43'); if (!svg) return;
+    svg.querySelectorAll('.ch43').forEach(function (g) {
+      var i = +g.dataset.i, loaded = o.loaded ? o.loaded.indexOf(i) > -1 : o.bullet === i, spent = (o.spentList ? o.spentList.indexOf(i) > -1 : o.spent != null && i < o.spent) && !loaded;
+      g.classList.toggle('on', loaded); g.classList.toggle('sp', spent); g.classList.toggle('unk', !loaded && !spent && !o.loaded && o.bullet == null);
+    });
+    var at = o.at != null ? o.at : o.spent || 0, r = svg.querySelector('.rot43');
+    r.style.transform = 'rotate(' + (-at * 60) + 'deg)';
+  };
+  V.drumSpin = function (wrap, to, ms) {
+    var r = wrap && wrap.querySelector('.rot43'); if (!r) return Promise.resolve();
+    var from = parseFloat((r.style.transform.match(/-?[\d.]+/) || [0])[0]) || 0, end = to == null ? from - 720 - 60 * Math.floor(Math.random() * 6) : -(Math.ceil(Math.abs(from) / 360) + 3) * 360 - to * 60;
+    r.style.transform = 'rotate(' + end + 'deg)';
+    return anim(r, [{ transform: 'rotate(' + from + 'deg)' }, { transform: 'rotate(' + end + 'deg)' }], { duration: ms || 1400, easing: 'cubic-bezier(.12,.7,.2,1)' });
+  };
+  // курок, вспышка, дым, тряска
+  V.shotFx = function (gunWrap, fired, target, spin) {
+    if (!gunWrap) return Promise.resolve();
+    var ham = gunWrap.querySelector('.ham43'), trg = gunWrap.querySelector('.trg43'), fl = gunWrap.querySelector('.flash43'), sm = gunWrap.querySelector('.smoke43'), cyl = gunWrap.querySelector('.flute43');
+    var bang = gunWrap.querySelector('.rvbang43') || gunWrap.parentNode.querySelector('.rvbang43'), click = gunWrap.querySelector('.rvclick43') || gunWrap.parentNode.querySelector('.rvclick43');
+    anim(ham, [{ transform: 'rotate(0)' }, { transform: 'rotate(-26deg)', offset: .55 }, { transform: 'rotate(-26deg)', offset: .8 }, { transform: 'rotate(0)' }], { duration: 760, easing: 'ease-in' });
+    anim(trg, [{ transform: 'none' }, { transform: 'translateX(-4px)', offset: .85 }, { transform: 'none' }], { duration: 760 });
+    anim(cyl, [{ opacity: .7 }, { opacity: .15 }, { opacity: .7 }], { duration: 520, easing: 'ease-out' });
+    return Z(spin ? 160 : 700).then(function () {
+      if (fired) {
+        fl.style.opacity = 1; anim(fl, [{ transform: 'scale(.2)', opacity: 1 }, { transform: 'scale(1.35)', opacity: 1, offset: .3 }, { transform: 'scale(1.6)', opacity: 0 }], { duration: 420 }).then(function () { fl.style.opacity = 0; });
+        anim(sm, [{ opacity: .9, transform: 'translate(0,0) scale(.6)' }, { opacity: 0, transform: 'translate(24px,-30px) scale(2.2)' }], { duration: 1600, easing: 'ease-out' });
+        anim(gunWrap.querySelector('.gun43'), [{ transform: 'rotate(0)' }, { transform: 'rotate(-9deg) translateX(-10px)' }, { transform: 'none' }], { duration: 420 });
+        if (target) { target.classList.add('hit43'); anim(target, [{ transform: 'translate(0,0)' }, { transform: 'translate(-9px,4px)' }, { transform: 'translate(8px,-5px)' }, { transform: 'translate(-5px,2px)' }, { transform: 'none' }], { duration: 480 }); }
+        var f = document.createElement('div'); f.className = 'redfl43'; document.body.appendChild(f); setTimeout(function () { f.remove(); }, 900);
+        if (bang) { bang.classList.remove('on'); void bang.offsetWidth; bang.classList.add('on'); }
+        try { snd('lose'); } catch (e) {} buzz('err');
+      } else {
+        if (click) { click.classList.remove('on'); void click.offsetWidth; click.classList.add('on'); }
+        try { snd('tick'); } catch (e) {} buzz('light');
+      }
+    });
+  };
+
+  /* ===================== РУССКАЯ РУЛЕТКА (соло) ===================== */
+  G.sector = G.sector || { t: 'Русская рулетка', i: '🔫', d: '' };
+  G.sector.t = 'Русская рулетка'; G.sector.i = '🔫'; G.sector.d = 'револьвер · до x5.8';
+  G.sector.r = function () {
+    var k = 1, busy = false, edge = (cfg.edge == null ? 3 : cfg.edge);
+    var mult = function (n) { return Math.floor(6 / (6 - n) * (1 - edge / 100) * 100) / 100; };
+    var root = $('#gbody');
+    root.innerHTML = '<div class="card rr43"><div class="rrstage43"><div class="rrspot43"></div>' + V.revolverSvg('solo') + '<div class="rrdrum43">' + V.drumSvg('solo') + '</div><div class="rvbang43">БАХ!</div><div class="rvclick43">щёлк</div><div class="rrheart43"></div></div>' +
+      '<div class="rrsel43" id="rrk">' + [1, 2, 3, 4, 5].map(function (n) { return '<button data-k="' + n + '"' + (n === 1 ? ' class="on"' : '') + '><b>' + '•'.repeat(n) + '</b><span>' + n + ' патр.</span><small>x' + mult(n) + ' · ' + Math.round((6 - n) / 6 * 100) + '%</small></button>'; }).join('') + '</div>' +
+      '<div class="rrinfo43" id="rri"></div>' + betBox() + '<button class="go" id="go">🔫 Зарядить и нажать на курок</button><div class="msg" id="m" aria-live="polite"></div></div>';
+    var wrap = root.querySelector('.rrstage43'), drum = root.querySelector('.rrdrum43');
+    var info = function () { root.querySelector('#rri').innerHTML = 'Патронов: <b>' + k + '</b> из 6 · выжить: <b>' + Math.round((6 - k) / 6 * 100) + '%</b> · выплата <b>x' + mult(k) + '</b>'; };
+    V.drumSet(drum, { loaded: [], at: 0 }); info();
+    root.querySelectorAll('#rrk button').forEach(function (b) { b.onclick = function () { if (busy) return; k = +b.dataset.k; root.querySelectorAll('#rrk button').forEach(function (x) { x.classList.toggle('on', x === b); }); info(); buzz(); }; });
+    var go = root.querySelector('#go');
+    go.onclick = function () {
+      play(async function () {
+        if (busy) return; busy = true; go.disabled = true; var b = bet(); var m = $('#m'); m.className = 'msg'; m.textContent = 'Заряжаем барабан…';
+        try { RS.set('rr43', true); } catch (e) {}
+        try {
+          var v = await api('sector', { bet: b, bullets: k });
+          wrap.classList.remove('dead43', 'alive43'); drum.classList.remove('closed43'); V.drumSet(drum, { loaded: [], at: 0 }); drum.querySelector('.rot43').style.transform = 'rotate(0deg)';
+          for (var i = 0; i < v.loaded.length; i++) { await Z(170); V.drumSet(drum, { loaded: v.loaded.slice(0, i + 1), at: 0 }); try { snd('tick'); } catch (e) {} }
+          m.textContent = 'Крутим барабан…'; await Z(250); drum.classList.add('closed43'); await V.drumSpin(drum, v.chamber, 1500);
+          m.textContent = 'Палец на курке…'; wrap.classList.add('tense43'); await Z(calmMs(650));
+          wrap.classList.remove('tense43');
+          await V.shotFx(wrap, v.fired, wrap, false); drum.classList.remove('closed43'); await Z(450);
+          wrap.classList.add(v.fired ? 'dead43' : 'alive43');
+          res('#m', v.win, b); m.prepend(v.fired ? '💥 Выстрел! ' : '😮‍💨 Пусто! ');
+          hist(v.fired);
+        } finally { busy = false; go.disabled = false; try { RS.set('rr43', false); } catch (e) {} }
+      });
+    };
+    var h = []; try { h = JSON.parse(localStorage.getItem('rr43h') || '[]'); } catch (e) {}
+    var hb = document.createElement('div'); hb.className = 'hist43'; root.querySelector('.card').appendChild(hb);
+    var paintH = function () { hb.innerHTML = h.length ? '<small>Последние:</small>' + h.map(function (x) { return '<i class="' + (x ? 'l' : 'w') + '">' + (x ? '💥' : '✓') + '</i>'; }).join('') : ''; };
+    function hist(f) { h.unshift(f ? 1 : 0); h = h.slice(0, 12); try { localStorage.setItem('rr43h', JSON.stringify(h)); } catch (e) {} paintH(); }
+    paintH();
+  };
+  function calmMs(x) { return document.documentElement.classList.contains('lite') ? 150 : x; }
+
+  /* ===================== МОНЕТКА ===================== */
+  function face(heads, u) {
+    var t = heads ? 'ROYAL SPIN · ОРЁЛ · ROYAL SPIN · ОРЁЛ · ' : 'ROYAL SPIN · РЕШКА · ROYAL SPIN · РЕШКА · ';
+    var emb = heads ? '<path d="M28 62l-4-26 13 12 13-22 13 22 13-12-4 26z" fill="url(#' + u + 'e)" stroke="#6b4512" stroke-width="1.6" stroke-linejoin="round"/><rect x="28" y="63" width="44" height="7" rx="2" fill="url(#' + u + 'e)" stroke="#6b4512" stroke-width="1.4"/><circle cx="24" cy="35" r="3.4" fill="#fff2bf"/><circle cx="50" cy="24" r="3.4" fill="#fff2bf"/><circle cx="76" cy="35" r="3.4" fill="#fff2bf"/><circle cx="50" cy="52" r="4" fill="#c9302c" stroke="#6b4512"/>'
+      : '<path d="M50 20c10 12 26 20 26 34 0 9-7 14-14 14-5 0-8-2-10-5 1 6 3 10 8 13H40c5-3 7-7 8-13-2 3-5 5-10 5-7 0-14-5-14-14 0-14 16-22 26-34z" fill="url(#' + u + 'e)" stroke="#6b4512" stroke-width="1.6" stroke-linejoin="round"/>';
+    return '<svg viewBox="0 0 100 100"><defs>' +
+      '<radialGradient id="' + u + 'g" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff6cf"/><stop offset=".35" stop-color="#f2cd6b"/><stop offset=".75" stop-color="#c58f2a"/><stop offset="1" stop-color="#8a5a14"/></radialGradient>' +
+      '<linearGradient id="' + u + 'e" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3c2"/><stop offset=".5" stop-color="#e2b04a"/><stop offset="1" stop-color="#9c6a1c"/></linearGradient>' +
+      '<path id="' + u + 'p" d="M50 14a36 36 0 1 1-.1 0"/></defs>' +
+      '<circle cx="50" cy="50" r="49" fill="#7a4f12"/><circle cx="50" cy="50" r="47" fill="url(#' + u + 'g)"/>' +
+      '<circle cx="50" cy="50" r="45.5" fill="none" stroke="#8a5a14" stroke-width="3" stroke-dasharray="1.4 1.4"/>' +
+      '<circle cx="50" cy="50" r="40" fill="none" stroke="#a87526" stroke-width="1.2"/><circle cx="50" cy="50" r="31" fill="none" stroke="#a87526" stroke-width="1"/>' +
+      '<text font-size="7.2" font-weight="800" letter-spacing="1.2" fill="#7b4f12" font-family="Georgia,serif"><textPath href="#' + u + 'p">' + t + '</textPath></text>' +
+      '<g transform="translate(0,1.5)" opacity=".35">' + emb.replace(/url\(#[^)]+\)/g, '#5a3a0c') + '</g>' + emb + '</svg>';
+  }
+  G.flip.r = function () {
+    var side = 'heads', ang = 0, root = $('#gbody'), h = [];
+    try { h = JSON.parse(localStorage.getItem('cf43h') || '[]'); } catch (e) {}
+    var edge = Array.from({ length: 14 }, function (_, i) { return '<i style="transform:translateZ(' + (i - 6.5) * 0.62 + 'px)"></i>'; }).join('');
+    root.innerHTML = '<div class="card cf43"><div class="cfstage43"><div class="cfglow43"></div><div class="cfshadow43"></div><div class="cflift43"><div class="cfcoin43">' + edge +
+      '<div class="cfface43 h">' + face(true, 'cfh') + '</div><div class="cfface43 t">' + face(false, 'cft') + '</div></div></div><div class="cfres43" id="cfr"></div></div>' +
+      '<div class="cfpick43" id="cfp"><button data-s="heads" class="on"><span class="mini43">' + face(true, 'cmh') + '</span>Орёл</button><button data-s="tails"><span class="mini43">' + face(false, 'cmt') + '</span>Решка</button></div>' +
+      '<div class="cfinfo43">Угадал сторону — выплата <b>x2</b></div>' + betBox() + '<button class="go" id="go">🪙 Подбросить</button><div class="msg" id="m" aria-live="polite"></div><div class="hist43" id="cfhist"></div></div>';
+    var coin = root.querySelector('.cfcoin43'), lift = root.querySelector('.cflift43'), shadow = root.querySelector('.cfshadow43'), glow = root.querySelector('.cfglow43'), go = root.querySelector('#go'), rs = root.querySelector('#cfr');
+    root.querySelectorAll('#cfp button').forEach(function (b) { b.onclick = function () { side = b.dataset.s; root.querySelectorAll('#cfp button').forEach(function (x) { x.classList.toggle('on', x === b); }); buzz(); anim(coin, [{ transform: 'rotateX(' + ang + 'deg) rotateY(0)' }, { transform: 'rotateX(' + ang + 'deg) rotateY(25deg)' }, { transform: 'rotateX(' + ang + 'deg) rotateY(0)' }], { duration: 380 }); }; });
+    var paintH = function () { root.querySelector('#cfhist').innerHTML = h.length ? '<small>Последние:</small>' + h.map(function (x) { return '<i class="' + x + '">' + (x === 'heads' ? '♛' : '♠') + '</i>'; }).join('') : ''; };
+    paintH();
+    go.onclick = function () {
+      play(async function () {
+        var stake = bet(); go.disabled = true; rs.className = 'cfres43'; rs.textContent = '';
+        try { RS.set('cf43', true); } catch (e) {}
+        try {
+          $('#m').className = 'msg'; $('#m').textContent = '';
+          var v = await api('flip', { side: side, bet: stake });
+          var turns = 6 + Math.floor(Math.random() * 3), end = Math.ceil(ang / 360) * 360 + turns * 360 + (v.result === 'tails' ? 180 : 0), D = calm() ? 300 : 2100;
+          var KF = [[0, 0, 0, 1], [.12, -60, .14, 1], [.3, -175, .42, 1.12], [.45, -205, .6, 1.16], [.62, -150, .78, 1.08], [.8, -12, .97, 1], [.86, 0, 1, 1], [.91, -18, 1, 1], [.96, 0, 1, 1], [.98, -4, 1, 1], [1, 0, 1, 1]];
+          var wob = function (o) { return o < .82 ? Math.sin(o * 40) * 14 : o < .96 ? Math.sin(o * 60) * 6 * (1 - o) * 8 : 0; };
+          await Promise.all([
+            anim(lift, KF.map(function (k) { return { offset: k[0], transform: 'translateY(' + k[1] + 'px) scale(' + k[3] + ')' }; }), { duration: D, easing: 'linear' }),
+            anim(coin, KF.map(function (k) { return { offset: k[0], transform: 'rotateX(' + (ang + (end - ang) * k[2]) + 'deg) rotateY(' + wob(k[0]) + 'deg)' }; }), { duration: D, easing: 'linear' }),
+            anim(shadow, KF.map(function (k) { return { offset: k[0], opacity: .75 + k[1] * .0028, transform: 'scale(' + (1 + k[1] * .0036) + ')' }; }), { duration: D, easing: 'linear' })
+          ]);
+          ang = end % 360; coin.style.transform = 'rotateX(' + ang + 'deg)';
+          var won = v.win > 0; glow.className = 'cfglow43 ' + (won ? 'win' : 'lose'); setTimeout(function () { glow.className = 'cfglow43'; }, 1600);
+          rs.className = 'cfres43 on ' + (won ? 'win' : 'lose'); rs.textContent = v.result === 'heads' ? 'ОРЁЛ' : 'РЕШКА';
+          coin.classList.add('shine43'); setTimeout(function () { coin.classList.remove('shine43'); }, 900);
+          res('#m', v.win, stake); try { snd('tick'); } catch (e) {}
+          h.unshift(v.result); h = h.slice(0, 14); try { localStorage.setItem('cf43h', JSON.stringify(h)); } catch (e) {} paintH();
+        } finally { go.disabled = false; try { RS.set('cf43', false); } catch (e) {} }
+      });
+    };
+  };
+  function calm() { return document.documentElement.classList.contains('lite') || matchMedia('(prefers-reduced-motion: reduce)').matches; }
+})();
