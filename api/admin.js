@@ -1,9 +1,9 @@
 import crypto from 'crypto';
-import { get, set, del, sadd, srem, smembers, mget, num, lock } from '../lib/db.js';
+import { allProfiles, get, set, del, sadd, srem, smembers, mget, num, lock } from '../lib/db.js';
 import { tg, verify } from '../lib/tg.js';
-import { getSettings, saveSettings } from '../lib/settings.js';
+import { DEFAULTS, getSettings, saveSettings } from '../lib/settings.js';
 
-const GS = ['slots', 'flip', 'dice', 'roulette', 'crash', 'mines', 'blackjack', 'rps', 'hilo', 'durak', 'duel', 'plinko', 'blockblast', 'checkers', 'connect4', 'coblast', 'comines', 'upgrader', 'chicken'];
+const GS = Object.keys(DEFAULTS.games);
 const secret = () => (process.env.ADMIN_PASSWORD || '') + '|' + (process.env.BOT_TOKEN || '');
 const sign = e => e + '.' + crypto.createHmac('sha256', secret()).update(String(e)).digest('hex');
 const eq = (a, b) => { a = Buffer.from(String(a)); b = Buffer.from(String(b)); return a.length === b.length && crypto.timingSafeEqual(a, b); };
@@ -17,10 +17,7 @@ async function withUser(id, fn) {
   try { const u = await get('user:' + id); if (!u) return null; const r = await fn(u); await set('user:' + id, u); return r === undefined ? true : r; } finally { await del(k); }
 }
 const clip = (v, lo, hi, d) => { v = Math.round(Number(v)); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
-const allUsers = async () => {
-  const ids = (await smembers('users')).slice(0, 1000);
-  return (await mget(ids.map(i => 'user:' + i))).filter(Boolean);
-};
+const allUsers = allProfiles;
 
 export default async function handler(req, res) {
   try {
@@ -92,7 +89,7 @@ export default async function handler(req, res) {
       return res.json({ count: done, busy });
     }
     if (action === 'getSettings') return res.json(await getSettings());
-    if (action === 'saveSettings') { await saveSettings(d.settings); return res.json(await getSettings()); }
+    if (action === 'saveSettings') { const old=await getSettings(), patch=d.settings || {}, next={...old,...patch,games:{...old.games,...patch.games}}; if (Number(next.minBet)>Number(next.maxBet)) return res.status(400).json({error:'Минимальная ставка не может быть больше максимальной'}); await saveSettings(next); return res.json(await getSettings()); }
     if (action === 'promoList') {
       const codes = await smembers('promos');
       const list = (await mget(codes.map(c => 'promo:' + c))).map((p, i) => p && { code: codes[i], amount: p.amount, max: p.max, used: p.usedBy.length }).filter(Boolean);

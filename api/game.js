@@ -1,5 +1,6 @@
+import { plTable as PL, paid, diceQuote } from '../lib/arcade48.js';
 import crypto from 'crypto';
-import { savePair, get, set, setex, del, sadd, srem, smembers, mget, incr, lock, once, zadd, zclean, zcard, lpushtrim, lrange } from '../lib/db.js';
+import { allProfiles, getWithRaw, setManyIf, saveMany, expire, saveAchievement, savePair, get, set, setex, del, sadd, srem, smembers, mget, incr, lock, once, zadd, zclean, zcard, lpushtrim, lrange } from '../lib/db.js';
 import { verify, tg } from '../lib/tg.js';
 import { getSettings } from '../lib/settings.js';
 import { SHOP, SHOP_CATS } from '../lib/shop.js';
@@ -158,7 +159,7 @@ const WHEEL = [100, 50, 250, 100, 500, 50, 2500, 150], WT = [22, 28, 10, 18, 6, 
 const WHEEL2 = [1000, 2000, 3000, 5000, 10000, 25000, 50000, 100000], WT2 = [520, 250, 110, 70, 32, 12, 5, 1];
 const draw = () => ({ r: rnd(13) + 1, s: rnd(4) });
 const val = h => { let t = 0, a = 0; for (const c of h) { t += c.r > 10 ? 10 : c.r === 1 ? 11 : c.r; if (c.r === 1) a++; } while (t > 21 && a) { t -= 10; a--; } return t; };
-const bjView = g => ({ player: g.player, dealer: [g.dealer[0]], pv: val(g.player) });
+const bjView = g => ({ bet: g.bet, player: g.player, dealer: [g.dealer[0]], pv: val(g.player) });
 /* ---- ДУЭЛИ НА УДАЧУ: в любой игре у каждого игрока свой бросок, побеждает лучший результат ---- */
 const CHK_LANES = 7, CHK_P = { easy: 0.75, mid: 0.60, hard: 0.45, insane: 0.30 };
 const chkMult = (d, st, edge) => Math.floor(Math.pow(1 / (CHK_P[d] || 0.75), st) * (1 - edge / 100) * 100) / 100;
@@ -232,7 +233,6 @@ const bgView = (m, role) => {
   const E_ = BG[m.game], my = m.status === 'active' && m.turn === role, st = m.st || {}, ch = chatOf(m, role);
   return { chat: ch.list, cn: ch.n, ty: ch.ty, id: m.id, game: m.game, status: m.status, bet: m.bet, role, w: m.w, rev: m.rev, turn: m.turn, mv: m.mv, pay: m.pay, mult: m.mult, rx: m.rx || null, elo: m.eloD || null, mm: !!m.mm, coop: !!E_.coop, free: !!E_.free, opt: m.opt, oppId: role === 'a' ? m.b : m.a, st: E_.coop ? (m.st ? E_.pub(m.st, m.status === 'done') : null) : m.game === 'checkers' ? { bd: st.bd, last: st.last, q: st.q } : m.game === 'chess' ? (m.st ? E_.pub(st) : null) : { g: st.g, last: st.last }, legal: my && !E_.coop ? (m.game === 'checkers' ? E_.legal(st, role).map(x => ({ p: x.p, c: x.c })) : E_.legal(st, role)) : [] };
 };
-const PL = (r, e) => { const k = { low: [6, 2.5], mid: [40, 3], high: [260, 3.6] }[r], P = [1, 12, 66, 220, 495, 792, 924, 792, 495, 220, 66, 12, 1].map(x => x / 4096), w = P.map((_, i) => .3 + k[0] * Math.pow(Math.abs(i - 6) / 6, k[1])), t = w.reduce((a, x, i) => a + x * P[i], 0); return w.map(x => Math.floor(x / t * (1 - e / 100) * 100) / 100); };
 const BBS = [[[0,0]],[[0,0],[0,1]],[[0,0],[1,0]],[[0,0],[0,1],[0,2]],[[0,0],[1,0],[2,0]],[[0,0],[0,1],[1,0],[1,1]],[[0,0],[0,1],[0,2],[1,0],[1,1],[1,2],[2,0],[2,1],[2,2]],[[0,0],[1,0],[1,1]],[[0,0],[0,1],[1,0]],[[0,0],[0,1],[0,2],[0,3]],[[0,0],[1,0],[2,0],[3,0]],[[0,0],[0,1],[1,1]],[[0,1],[1,0],[1,1]],[[0,0],[1,0],[2,0],[2,1]],[[0,0],[0,1],[0,2],[1,0]]];
 const bbFits = (bd, s, x, y) => BBS[s].every(([r, c]) => { const R = y + r, C = x + c; return R >= 0 && R < 8 && C >= 0 && C < 8 && !bd[R * 8 + C]; });
 const bbAny = (bd, pcs) => pcs.some(s => s !== null && bd.some((_, i) => bbFits(bd, s, i % 8, (i / 8) | 0)));
@@ -240,12 +240,15 @@ const bbMult = (sc, e) => Math.min(25, Math.floor(sc / 150 * (1 - e / 100) * 100
 /* ---- имя бота для реферальной ссылки: из /api/setup, переменной BOT_USERNAME или прямо у Telegram ---- */
 let BOTNAME = null;
 async function botName() {
+  const configured = (process.env.BOT_USERNAME || '').trim().replace(/^@/, '');
+  if (/^[a-zA-Z0-9_]+$/.test(configured)) return configured;
   if (BOTNAME) return BOTNAME;
   try { const v = await get('bot:username'); if (v) return (BOTNAME = v); } catch {}
-  if (process.env.BOT_USERNAME) return (BOTNAME = process.env.BOT_USERNAME.replace(/^@/, ''));
   try { const r = await Promise.race([tg('getMe', {}), sleep(2500).then(() => null)]); if (r && r.ok && r.result.username) { BOTNAME = r.result.username; await set('bot:username', BOTNAME); return BOTNAME; } } catch {}
   return null;
 }
+// Named Mini App opens directly with a Telegram-signed start_param; bot chat is the fallback.
+const miniApp = () => /^[A-Za-z0-9_]{1,64}$/.test(process.env.MINI_APP_SHORT_NAME || '') ? process.env.MINI_APP_SHORT_NAME : '';
 /* ---- вызовы со ставкой (v43): друг или онлайн, ставку можно снизить встречным предложением ---- */
 const OF_BOARD = ['checkers', 'connect4', 'chess'], OF_COOP = ['coblast', 'comines'];
 const OF_GAMES = [...OF_BOARD, ...OF_COOP, 'durak', ...Object.keys(PV_KIND)];
@@ -272,6 +275,16 @@ export default async function handler(req, res) {
       const v = Number(await get('ofp:' + u.id)) || 0;
       if (v <= Number(b.since)) return res.json({ same: true, now: Date.now() });
     }
+    // Normal flight polling is read-only. Only settle an expired flight under the player's lock.
+    if (b.action === 'crash_poll') {
+      const current = await get('user:'+u.id);
+      if (!current) throw new E('Сначала открой главный экран',409);
+      if (current.banned) throw new E('Аккаунт заблокирован',403);
+      const flight=current.crash;
+      if (!flight) return res.json({idle:true});
+      const t=(Date.now()-flight.start)/1000, m=crashM(t);
+      if (m<flight.cp) return res.json({m:Math.floor(m*100)/100,t,bet:flight.bet});
+    }
     if (b.action === 'pv_state') {
       const me0 = String(u.id), m = await get('pv:' + b.id);
       if (!m || (m.a !== me0 && m.b !== me0)) throw new E('Дуэль не найдена', 404);
@@ -283,7 +296,7 @@ export default async function handler(req, res) {
       }
       b.action = 'pv_sync';
     }
-    const NOLOCK = ['top', 'social', 'crash_poll', 'resume', 'history', 'online'], need = !NOLOCK.includes(b.action);
+    const NOLOCK = ['top', 'social', 'resume', 'history', 'online'], need = !NOLOCK.includes(b.action);
     if (need) { for (let i = 0; i < 14 && !lk; i++) { if (await lock('lock:' + u.id, 6)) lk = 'lock:' + u.id; else await sleep(110); } if (!lk) throw new E('Сервер занят, попробуй ещё раз', 429); }
     const [S, raw] = await Promise.all([getSettings(), get('user:' + u.id)]);
     const dirty = {};
@@ -324,7 +337,8 @@ export default async function handler(req, res) {
 
     const on = g => { if (!S.games[g]) throw new E('Игра отключена'); };
     const stake = v => {
-      v = Math.floor(Number(v));
+      v = Number(v);
+      if (!Number.isSafeInteger(v)) throw new E('Ставка должна быть целым числом фишек');
       if (!(v >= S.minBet && v <= S.maxBet)) throw new E(betRange(S));
       if (v > p.balance) throw new E('Недостаточно фишек');
       return v;
@@ -346,7 +360,11 @@ export default async function handler(req, res) {
     };
     /* ---- ТУРНИРЫ игроков (2-8 человек, олимпийская система) ---- */
     const tKey = id => 'tour:' + id;
-    const tSave = T => (T.status === 'done' || T.status === 'cancel' ? setex(tKey(T.id), T, 7 * 864e5) : set(tKey(T.id), T));
+    const terminalUsers = new Map();
+    const tSave = async T => {
+      const players = terminalUsers.get(T);
+      if(players){await saveMany([[tKey(T.id),T], ...players.map(U=>['user:'+U.id,U])]); terminalUsers.delete(T); await expire(tKey(T.id),7*86400);return;}
+      return (T.status === 'done' || T.status === 'cancel' ? setex(tKey(T.id), T, 7 * 86400) : set(tKey(T.id), T)); };
     const tLock = async id => { for (let i = 0; i < 10; i++) { if (await lock('tlock:' + id, 8)) { held.push('tlock:' + id); return; } await sleep(120); } throw new E('Турнир сейчас обновляется, попробуй ещё раз', 429); };
     const tNotify = async items => {
       const list = items.filter(x => x[0] && x[0] !== me); if (!list.length) return;
@@ -376,13 +394,13 @@ export default async function handler(req, res) {
       if (T.paid || !T.winner) return;
       try {
         const W = await xload(T.winner); if (!W) return; const { prize } = prizeOf(T.fee, T.players.length, S.duelFee);
-        W.balance += prize; W.tw = (W.tw || 0) + 1; T.prize = prize; T.paid = true;
+        W.balance += prize; W.tw = (W.tw || 0) + 1; T.prize = prize; T.paid = true; terminalUsers.set(T,[W]);
         try { await tNotify([[T.winner, `🏆 Ты выиграл турнир «${T.name}»!` + (prize ? ` Приз: ${prize} 🪙` : '')]]); } catch {}
       } catch {}
     };
     const tFinish = async (T, wid) => { T.status = 'done'; T.winner = wid; T.fin = Date.now(); await tPay(T); };
     const tCancel = async (T, why) => {
-      if (T.fee > 0) for (const id of T.players) { const U = await xload(id); if (U) U.balance += T.fee; }
+      if (T.fee > 0) { const us=[]; for (const id of T.players) {const U=await xload(id);if (!U) throw new E('Участник не найден'); us.push(U);} for(const U of us) U.balance+=T.fee; terminalUsers.set(T,us); }
       T.status = 'cancel'; T.why = why; T.fin = Date.now(); T.mv = Date.now();
     };
     // Итог одного матча. w: 'a' | 'b' | иное (ничья): переигровка со сменой цветов, после трёх ничьих решает жребий
@@ -452,6 +470,7 @@ export default async function handler(req, res) {
       const dv = val(x.dealer), nat = x.player.length === 2 && pv === 21 && !x.doubled; let win = 0, rs = 'lose';
       if (pv > 21) rs = 'lose';
       else if (nat && !(dv === 21 && x.dealer.length === 2)) { win = Math.floor(x.bet * 2.5); rs = 'blackjack'; }
+      else if (dv === 21 && x.dealer.length === 2 && !nat) rs = 'lose';
       else if (dv > 21 || pv > dv) { win = x.bet * 2; rs = 'win'; }
       else if (pv === dv) { win = x.bet; rs = 'push'; }
       p.balance += win; await settle('blackjack', x.bet, win); p.bj = null;
@@ -523,7 +542,7 @@ export default async function handler(req, res) {
     };
     if (a === 'me') {
       if (p.crash && crashM((Date.now() - p.crash.start) / 1000) >= p.crash.cp) { await settle('crash', p.crash.bet, 0); p.crash = null; }
-      out = { cfg: { symbols: S.symbols, minBet: S.minBet, maxBet: S.maxBet, games: S.games, edge: S.edge, duelFee: S.duelFee, dailyBonus: S.dailyBonus, avatars: AV, wheel: WHEEL, wheel2: WHEEL2, wheelCost: S.wheelCost, faq: S.faq, refBonus: S.refBonus, streak: STREAK, bot: await botName() } };
+      out = { cfg: { symbols: S.symbols, minBet: S.minBet, maxBet: S.maxBet, games: S.games, edge: S.edge, duelFee: S.duelFee, dailyBonus: S.dailyBonus, avatars: AV, wheel: WHEEL, wheel2: WHEEL2, wheelCost: S.wheelCost, faq: S.faq, refBonus: S.refBonus, streak: STREAK, miniApp: miniApp(), bot: await botName() } };
     } else if (a === 'bonus') {
       const now = Date.now();
       if (p.bonusAt && now - p.bonusAt < BONUS_CD) throw new E('Бонус ещё не готов');
@@ -549,8 +568,9 @@ export default async function handler(req, res) {
       if (p.ach[x.id]) already();
       else {
         if (x.k(p) < x.n) throw new E('Достижение ещё не получено');
-        if (!(await once('claim:a:' + me + ':' + x.id, 0))) already();
-        else { p.ach[x.id] = 1; p.balance += x.r; out = { msg: `+${x.r} фишек!`, reward: x.r, info: info() }; }
+        const marker = 'claim:a:' + me + ':' + x.id;
+        if (await get(marker)) already();
+        else { p.ach[x.id] = 1; p.balance += x.r; await saveAchievement(p, marker); out = { msg: `+${x.r} фишек!`, reward: x.r, info: info() }; }
       }
     } else if (a === 'online') {
       const now = Date.now(); await zadd('online', now, me); await zclean('online', now - 70000);
@@ -559,7 +579,7 @@ export default async function handler(req, res) {
     } else if (a === 'history') {
       out = { hist: p.hist };
     } else if (a === 'hilo_start') {
-      on('hilo'); if (p.hilo) { await settle('hilo', p.hilo.bet, 0); p.hilo = null; }
+      on('hilo'); if (p.hilo) throw new E('Сначала закончи текущий раунд Хай-Лоу', 409);
       const bt = stake(b.bet); p.balance -= bt; p.hilo = { bet: bt, card: rnd(13) + 1, mult: 1, steps: 0 }; out = { hilo: hv(p.hilo) };
     } else if (a === 'hilo_guess') {
       const h = p.hilo; if (!h) throw new E('Раунд не начат');
@@ -573,13 +593,19 @@ export default async function handler(req, res) {
       const win = Math.floor(h.bet * h.mult); p.balance += win; await settle('hilo', h.bet, win); p.hilo = null; out = { cashed: true, win, mult: h.mult };
     } else if (a === 'promo') {
       const code = String(b.code || '').trim().toUpperCase().slice(0, 30);
-      const pr = code && await get('promo:' + code);
-      if (!pr) throw new E('Промокод не найден');
-      if (pr.usedBy.includes(me)) throw new E('Ты уже использовал этот промокод');
-      if (pr.max && pr.usedBy.length >= pr.max) throw new E('Промокод закончился');
-      if (!(await once('claim:promo:' + code + ':' + me, 0))) throw new E('Ты уже использовал этот промокод');
-      pr.usedBy.push(me); await set('promo:' + code, pr);
-      p.balance += pr.amount; out = { msg: `Промокод активирован: +${pr.amount} фишек!` };
+      const key = 'promo:'+code, marker = 'claim:promo:'+code+':'+me;
+      if(await get(marker)) throw new E('Ты уже использовал этот промокод');
+      for(let attempt=0;;attempt++) {
+        const {value:pr,raw}=await getWithRaw(key);
+        if(!pr) throw new E('Промокод не найден');
+        if(pr.usedBy.includes(me)) throw new E('Ты уже использовал этот промокод');
+        if(pr.max && pr.usedBy.length>=pr.max) throw new E('Промокод закончился');
+        const balance=p.balance+pr.amount;
+        if(await setManyIf(key,raw,[[key,{...pr,usedBy:[...pr.usedBy,me]}],[marker,1],['user:'+me,{...p,balance}]])) {
+          p.balance=balance;out={msg:`Промокод активирован: +${pr.amount} фишек!`};break;
+        }
+        if(attempt>=5) throw new E('Промокод сейчас занят, повтори попытку',429);
+      }
     } else if (a === 'profile') {
       p.nick = String(b.nick || '').trim().slice(0, 20) || undefined;
       if (AV.includes(b.avatar)) p.avatar = b.avatar;
@@ -588,7 +614,7 @@ export default async function handler(req, res) {
     } else if (a === 'top') {
       const by = ['balance', 'xp', 'biggest'].includes(b.by) ? b.by : 'balance';
       const ids = await smembers('users');
-      const [all, manual] = await Promise.all([mget(ids.slice(0, 1000).map(i => 'user:' + i)), get('lb:manual')]);
+      const [all, manual] = await Promise.all([allProfiles(ids), get('lb:manual')]);
       const real = all.filter(Boolean).filter(x => S.lbOpen || (x.lb && x.lb.s === 'approved'))
         .map(x => ({ nick: x.nick || x.name, avatar: x.avatar || '😎', level: lvl(x.xp), value: by === 'xp' ? lvl(x.xp) : x[by] || 0, me: String(x.id) === me }));
       const man = (manual || []).map(m => ({ nick: m.nick, avatar: m.avatar || '🏆', level: m.level || 1, value: by === 'xp' ? m.level || 1 : by === 'biggest' ? m.biggest || 0 : m.balance || 0 }));
@@ -619,13 +645,16 @@ export default async function handler(req, res) {
       p.balance += win - bt; await settle('sector', bt, win); out = { slot: fired ? 0 : 1 + (chamber % 5), fired, chamber, loaded, bullets: k, win, mult };
     } else if (a === 'flip') {
       on('flip'); const bt = stake(b.bet); p.balance -= bt;
+      if (!['heads','tails'].includes(b.side)) throw new E('Выбери сторону монеты');
       const won = rnd(10000) < S.flipChance * 100, win = won ? bt * 2 : 0;
       p.balance += win; await settle('flip', bt, win);
       out = { result: won ? b.side : b.side === 'heads' ? 'tails' : 'heads', win };
     } else if (a === 'plinko') {
-      on('plinko'); const bt = stake(b.bet), risk = ['low', 'mid', 'high'].includes(b.risk) ? b.risk : 'mid'; p.balance -= bt;
-      const path = Array.from({ length: 12 }, () => rnd(2)), slot = path.reduce((x, y) => x + y, 0), mult = PL(risk, S.edge)[slot], win = Math.floor(bt * mult);
-      p.balance += win; await settle('plinko', bt, win); out = { path, slot, mult, win };
+      on('plinko'); const risk=b.risk??'mid'; if(!['low','mid','high'].includes(risk)) throw new E('Неизвестный риск');
+      if(b.edge!=null && b.edge!==S.edge) {out={reprice:true,edge:S.edge};} else {
+      const bt=stake(b.bet);p.balance-=bt;
+      const path = Array.from({ length: 12 }, () => rnd(2)), slot = path.reduce((x, y) => x + y, 0), mult = PL(risk, S.edge)[slot], win = paid(bt,mult);
+      p.balance += win; await settle('plinko', bt, win); out = { path, slot, mult, win, bet:bt, risk }; }
     } else if (a === 'bb_state') {
       out = { bb: p.bb ? { bd: p.bb.bd, pcs: p.bb.pcs, sc: p.bb.sc, bet: p.bb.bet, mult: bbMult(p.bb.sc, S.edge) } : null };
     } else if (a === 'bb_start') {
@@ -647,13 +676,11 @@ export default async function handler(req, res) {
       else out = { bb: { bd: g.bd, pcs: g.pcs, sc: g.sc, bet: g.bet, mult } };
     } else if (a === 'dice') {
       on('dice'); const bt = stake(b.bet);
-      const mode = ['under', 'over', 'exact'].includes(b.mode) ? b.mode : 'under', t = Math.floor(Number(b.target));
-      if (!(t >= 2 && t <= 12)) throw new E('Выбери сумму от 2 до 12');
-      let cnt = 0; for (let s = 2; s <= 12; s++) if (mode === 'under' ? s < t : mode === 'over' ? s > t : s === t) cnt += 6 - Math.abs(s - 7);
-      const mult = 36 / cnt * (1 - S.edge / 100);
-      if (cnt === 0 || mult < 1.02) throw new E('Так ставить нельзя, выбери другое число');
+      const mode=b.mode, t=Number(b.target);
+      if(!['under','over','exact'].includes(mode)||!Number.isInteger(t)||t<2||t>12) throw new E('Выбери условие и сумму от 2 до 12');
+      const {ways:cnt,mult,ok}=diceQuote(mode,t,S.edge);if(!ok)throw new E('Так ставить нельзя, выбери другое число');
       p.balance -= bt; const d1 = rnd(6) + 1, d2 = rnd(6) + 1, sum = d1 + d2;
-      const won = mode === 'under' ? sum < t : mode === 'over' ? sum > t : sum === t, win = won ? Math.floor(bt * mult) : 0;
+      const won = mode === 'under' ? sum < t : mode === 'over' ? sum > t : sum === t, win = won ? paid(bt,mult) : 0;
       p.balance += win; await settle('dice', bt, win); out = { d1, d2, sum, win, mult: +mult.toFixed(2), chance: +(cnt / 36 * 100).toFixed(1) };
     } else if (a === 'roulette') {
       on('roulette'); const bt = stake(b.bet); const k = b.kind, num = Math.floor(Number(b.num));
@@ -664,8 +691,9 @@ export default async function handler(req, res) {
       p.balance += win; await settle('roulette', bt, win); out = { n, color: n === 0 ? 'green' : RED.has(n) ? 'red' : 'black', win };
     } else if (a === 'crash_start') {
       on('crash');
-      if (p.crash) { await settle('crash', p.crash.bet, 0); p.crash = null; }
-      const bt = stake(b.bet); p.balance -= bt;
+      if (p.crash && crashM((Date.now()-p.crash.start)/1000)<p.crash.cp) throw new E('Ракета уже в полёте',409);
+      const bt = stake(b.bet);
+      if (p.crash) { await settle('crash', p.crash.bet, 0); p.crash = null; } p.balance -= bt;
       const uu = rnd(1000000) / 1000000;
       const cp = Math.max(1, Math.min(500, Math.floor(((1 - S.edge / 100) / (1 - uu)) * 100) / 100));
       p.crash = { bet: bt, cp, start: Date.now() }; out = { started: true };
@@ -674,16 +702,16 @@ export default async function handler(req, res) {
       if (!c) out = { idle: true };
       else {
         const t = (Date.now() - c.start) / 1000, m = crashM(t);
-        if (m >= c.cp) out = { crashed: true, cp: c.cp };
-        else out = { m: Math.floor(m * 100) / 100, t };
+        if (m >= c.cp) { p.crash=null; await settle('crash',c.bet,0); out={crashed:true,cp:c.cp}; }
+        else out = { m: Math.floor(m * 100) / 100, t, bet:c.bet };
       }
     } else if (a === 'crash_cash') {
       const c = p.crash; if (!c) throw new E('Раунд уже закончен');
       const m = crashM((Date.now() - c.start) / 1000); p.crash = null;
       if (m >= c.cp) { await settle('crash', c.bet, 0); out = { crashed: true, cp: c.cp, win: 0 }; }
-      else { const mm = Math.floor(m * 100) / 100, win = Math.floor(c.bet * mm); p.balance += win; await settle('crash', c.bet, win); out = { cashed: true, m: mm, win }; }
+      else { const mm = Math.floor(m * 100) / 100, win = Math.floor(c.bet * mm); p.balance += win; await settle('crash', c.bet, win); out = { cashed: true, m: mm, win, bet:c.bet }; }
     } else if (a === 'mines_start') {
-      on('mines'); if (p.mines) { await settle('mines', p.mines.bet, 0); p.mines = null; }
+      on('mines'); if (p.mines) throw new E('Сначала закончи текущее поле', 409);
       const bt = stake(b.bet), cnt = Math.min(24, Math.max(1, Math.floor(Number(b.count)) || 3));
       p.balance -= bt; const ms = new Set(); while (ms.size < cnt) ms.add(rnd(25));
       p.mines = { bet: bt, cnt, mines: [...ms], open: [] }; out = { started: true };
@@ -701,10 +729,10 @@ export default async function handler(req, res) {
       const mult = minesMult(x.cnt, x.open.length, S.edge), win = Math.floor(x.bet * mult);
       p.balance += win; await settle('mines', x.bet, win); p.mines = null; out = { cashed: true, win, mult, mines: x.mines };
     } else if (a === 'bj_start') {
-      on('blackjack'); if (p.bj) { await settle('blackjack', p.bj.bet, 0); p.bj = null; }
+      on('blackjack'); if (p.bj) throw new E('Сначала закончи текущую раздачу', 409);
       const bt = stake(b.bet); p.balance -= bt;
       const x = { bet: bt, player: [draw(), draw()], dealer: [draw(), draw()] };
-      if (val(x.player) === 21) out = await bjFinish(x); else { p.bj = x; out = { bj: bjView(x) }; }
+      if (val(x.player) === 21 || val(x.dealer) === 21) out = await bjFinish(x); else { p.bj = x; out = { bj: bjView(x) }; }
     } else if (a === 'bj_hit' || a === 'bj_stand' || a === 'bj_double') {
       const x = p.bj; if (!x) throw new E('Раунд не начат');
       if (a === 'bj_double') {
@@ -721,10 +749,10 @@ export default async function handler(req, res) {
       on('upgrader'); const bt = stake(b.bet), mult = Math.round(Number(b.mult) * 100) / 100;
       if (!(mult >= 1.2 && mult <= 100)) throw new E('Множитель от x1.2 до x100');
       const chance = Math.min(95, (100 - S.edge) / mult); if (chance < 0.5) throw new E('Слишком маленький шанс, выбери множитель поменьше');
-      p.balance -= bt; const roll = rnd(1000000) / 10000, won = roll < chance, win = won ? Math.floor(bt * mult) : 0;
+      p.balance -= bt; const roll = rnd(1000000) / 10000, won = roll < chance, win = won ? paid(bt,mult) : 0;
       p.balance += win; await settle('upgrader', bt, win); out = { roll: +roll.toFixed(2), chance: +chance.toFixed(2), mult, won, win };
     } else if (a === 'chicken_start') {
-      on('chicken'); if (p.chicken) { await settle('chicken', p.chicken.bet, 0); p.chicken = null; }
+      on('chicken'); if (p.chicken) throw new E('Сначала закончи текущий забег', 409);
       const bt = stake(b.bet), diff = ['easy', 'mid', 'hard', 'insane'].includes(b.diff) ? b.diff : 'easy';
       p.balance -= bt; p.chicken = { bet: bt, diff, step: 0, mult: 1 };
       out = { chicken: { bet: bt, diff, step: 0, mult: 1, steps: chkSteps(diff, S.edge) } };
@@ -1106,9 +1134,9 @@ export default async function handler(req, res) {
       else out = { idle: true };
     } else if (a === 'elo_top') {
       const gm = String(b.game); if (!BG[gm] || BG[gm].coop) throw new E('Нет рейтинга для этой игры');
-      const us = (await mget((await smembers('users')).slice(0, 2000).map(i => 'user:' + i))).filter(u => u && u.eg && u.eg[gm]).sort((x, y) => y.elo[gm] - x.elo[gm]);
+      const us = (await allProfiles()).filter(u => u && u.eg && u.eg[gm]).sort((x, y) => y.elo[gm] - x.elo[gm]);
       const my = (p.elo && p.elo[gm]) || ELO0;
-      out = { top: us.slice(0, 20).map(u => ({ id: u.id, nick: u.nick || u.name, avatar: u.avatar, r: u.elo[gm], g: u.eg[gm], lg: league(u.elo[gm]) })), me: { r: my, g: (p.eg && p.eg[gm]) || 0, lg: league(my), rank: us.findIndex(u => String(u.id) === String(me)) + 1 || null } };
+      out = { top: us.slice(0, 20).map(u => ({ id: u.id, nick: u.nick || u.name, avatar: u.avatar, r: u.elo[gm], g: u.eg[gm], lg: league(u.elo[gm]) })), rating: { r: my, g: (p.eg && p.eg[gm]) || 0, lg: league(my), rank: us.findIndex(u => String(u.id) === String(me)) + 1 || null } };
     } else if (a === 't_list') {
       const ids = (await smembers('tours')).slice(-150), Ts = await mget(ids.map(tKey)), now = Date.now(), open = [], mine = [];
       let touched = 0;
@@ -1137,6 +1165,7 @@ export default async function handler(req, res) {
       out = { t: tView(T), msg: 'Турнир создан' };
     } else if (a === 't_join' || a === 't_leave' || a === 't_cancel' || a === 't_start') {
       const id = String(b.id); await tLock(id); const T = await get(tKey(id)); if (!T) throw new E('Турнир не найден', 404);
+      if(T.status==='open' && Date.now()-T.created>OPEN_TTL){await tCancel(T,'Не набралось игроков за 12 часов');await tSave(T); throw new E('Набор игроков уже закончен');}
       const inT = T.players.includes(me);
       if (a === 't_join') {
         if (T.status !== 'open') throw new E('Набор игроков уже закончен'); if (inT) throw new E('Ты уже в этом турнире'); if (T.players.length >= T.size) throw new E('Мест нет');
@@ -1160,7 +1189,7 @@ export default async function handler(req, res) {
       await tSave(T);
     } else if (a === 'ref_list') {
       const list = (p.refList || []).slice().reverse(), us = await mget(list.map(x => 'user:' + x.id)), now = Date.now();
-      out = { refs: list.map((x, i) => ({ id: x.id, nick: (us[i] && (us[i].nick || us[i].name)) || x.n, avatar: (us[i] && us[i].avatar) || '😎', t: x.t, b: x.b, online: !!(us[i] && now - (us[i].lastSeen || 0) < 120000), games: (us[i] && us[i].games) || 0 })), refs_n: p.refs, earn: p.refEarn || 0, bonus: S.refBonus, bot: await botName() };
+      out = { refs: list.map((x, i) => ({ id: x.id, nick: (us[i] && (us[i].nick || us[i].name)) || x.n, avatar: (us[i] && us[i].avatar) || '😎', t: x.t, b: x.b, online: !!(us[i] && now - (us[i].lastSeen || 0) < 120000), games: (us[i] && us[i].games) || 0 })), refs_n: p.refs, earn: p.refEarn || 0, bonus: S.refBonus, miniApp: miniApp(), bot: await botName() };
     } else if (a === 'of_send' || a === 'of_find' || a === 'of_bot' || a === 'of_poll' || a === 'of_accept' || a === 'of_counter' || a === 'of_decline' || a === 'of_cancel') {
       const now = Date.now();
       const ofLock = async k => { for (let i = 0; i < 12; i++) { if (await lock('oflock:' + k, 6)) { held.push('oflock:' + k); return; } await sleep(110); } throw new E('Подожди секунду…', 429); };
@@ -1298,6 +1327,7 @@ export default async function handler(req, res) {
         const m = await get('pv:' + b.id); if (!m || (m.a !== me && m.b !== me)) throw new E('Дуэль не найдена');
         const role = m.a === me ? 'a' : 'b', now = Date.now(), ctx = { S, WHEEL, WT, PL };
         pvTick(m, ctx, now);
+        if (a === 'pv_act' && !m.res && b.round != null && m.kind === 'rounds' && b.round !== m.r.n) throw new E('Раунд уже завершён');
         if (a === 'pv_act' && !m.res) { try { pvAct(m, role, String(b.act || ''), b.inp || {}, ctx, now); } catch (e) { throw new E(e.message || 'Нельзя'); } }
         if (a === 'pv_resign' && m.status === 'active' && !m.res) { m.res = role === 'a' ? 'b' : 'a'; m.resigned = role; m.rev++; }
         if (m.res && m.status === 'active') {
@@ -1309,13 +1339,14 @@ export default async function handler(req, res) {
           for (const [P, r] of [[A, 'a'], [B, 'b']]) { if (!P) continue; P.games++; P.xp += Math.min(m.bet, 500); track(P, 'duel', m.bet, w === r ? paid : w === 'draw' ? m.bet : 0); if (P.pvc === m.id) P.pvc = null; }
           pend.push(Promise.all([incr('g:duel:bets', pot), incr('g:duel:payouts', w === 'draw' ? pot : paid), incr('g:duel:n', 1)]).catch(() => {}));
         }
-        await setex('pv:' + m.id, m, 7 * 864e5);
+        await setex('pv:' + m.id, m, 7 * 86400);
         out = { pv: pvView(m, role, now), names: m.names };
       }
     } else if (a === 'notif_set') {
-      p.notif.on = !!b.on; out = {};
+      p.notif.on = !!b.on; if(p.notif.on) await del('notify:blocked:'+me); out = {};
     } else throw new E('unknown action');
 
+    if (out.rating) out.me = { ...pub(p, lvlUp), ...out.rating }; // also supports older clients reading me.lg
     p.seen = Date.now();
     await Promise.all([...pend, ...(save || healed ? Object.entries(dirty).map(([id, x]) => set('user:' + id, x)) : [])]);
     await relAll();

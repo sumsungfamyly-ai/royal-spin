@@ -11,19 +11,22 @@ export default async function handler(req, res) {
     if (a?.text && a.chat?.type === 'private' && isAdmin(a.from?.id) && a.text.startsWith('/') && !a.text.startsWith('/start') && (await adminCommand(a, base))) return res.status(200).json({ ok: true });
   } catch (e) { console.error('admin bot error', e); return res.status(200).json({ ok: true }); }
   const m = req.body?.message;
-  if (m?.text?.startsWith('/start')) {
+  if (m?.chat?.type === 'private' && /^\/start(?:@\w+)?(?:\s|$)/i.test(m.text || '')) {
     const S = await getSettings();
-    const rf = (m.text.split(' ')[1] || '').match(/^ref_(\d+)$/);
+    const rf = (m.text.trim().split(/\s+/)[1] || '').match(/^ref_(\d+)$/);
     let text = S.welcome;
     if (rf && String(m.from.id) !== rf[1] && !(await get('user:' + m.from.id))) {
-      await refFirst(m.from.id, rf[1]);
-      const R = await get('user:' + rf[1]);
-      text += `\n\n🎁 Тебя пригласил ${R ? (R.nick || R.name) : 'друг'}. Открой приложение кнопкой ниже — вы оба сразу получите по ${S.refBonus} фишек.`;
+      const candidate = await get('user:' + rf[1]);
+      if (candidate && !candidate.banned) await refFirst(m.from.id, rf[1]);
+      const first = await get('ref:' + m.from.id);
+      const R = first && await get('user:' + first);
+      if (R && !R.banned) text += `\n\n🎁 Тебя пригласил ${R ? (R.nick || R.name) : 'друг'}. Открой приложение кнопкой ниже — вы оба сразу получите по ${S.refBonus} фишек.`;
     }
-    await tg('sendMessage', {
+    const sent = await tg('sendMessage', {
       chat_id: m.chat.id, text,
       reply_markup: { inline_keyboard: [[{ text: '🎰 Открыть приложение', web_app: { url: base } }]] },
     });
+    if (!sent.ok) return res.status(502).json({ ok: false });
   }
   res.status(200).json({ ok: true });
 }

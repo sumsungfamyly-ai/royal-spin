@@ -1,4 +1,4 @@
-import { smembers, mget, set } from '../lib/db.js';
+import { smembers, mget, setex, set, once } from '../lib/db.js';
 import { tg } from '../lib/tg.js';
 import { pickMessage } from '../lib/notify.js';
 export const config = { maxDuration: 30 };
@@ -10,12 +10,14 @@ export default async function handler(req, res) {
   for (let i = 0; i < ids.length && Date.now() - t0 < 24000; i += 25) {
     const chunk = ids.slice(i, i + 25), us = await mget(chunk.map(x => 'user:' + x));
     await Promise.all(us.map(async (p, j) => {
-      const m = pickMessage(p, Date.now()); if (!m) return;
+      if (!p) return; const id=chunk[j];
+      const [receipt, blocked]=await mget(['notify:last:'+id,'notify:blocked:'+id]);
+      const m = !blocked && pickMessage({...p,notif:{...p.notif,last:Math.max(receipt || 0,p.notif?.last || 0)}},Date.now());
+      if (!m || !(await once('notify:sending:'+id,120))) return;
       try {
         const r = await tg('sendMessage', { chat_id: chunk[j], text: m.text, reply_markup: { inline_keyboard: [[{ text: '🎰 Открыть', web_app: { url: base } }]] } });
-        p.notif ??= { on: true, last: 0 };
-        if (r.ok) { p.notif.last = Date.now(); p.notif.kind = m.kind; sent++; await set('user:' + chunk[j], p); }
-        else if (r.error_code === 403) { p.notif.on = false; await set('user:' + chunk[j], p); }
+        if (r.ok) { await setex('notify:last:'+id, Date.now(), 8*86400); sent++; }
+        else if (r.error_code === 403) await set('notify:blocked:'+id,true);
       } catch {}
     }));
   }
