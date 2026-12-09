@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BG, bbSolvable, bbTray } from '../lib/board.js';
+import { BG, bbSolvable, bbTray } from './board.js';
 
 test('single-player Block Blast challenge trays remain placeable', () => {
   for (let i = 0; i < 20; i++) {

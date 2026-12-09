@@ -2,7 +2,7 @@
 ;(function () {
   'use strict';
   var V = window.V43, E = V.E, fm = V.fm, anim = V.anim, buzz = V.buzz, toast = V.toast;
-  var refLink = function (bot) { return bot ? 'https://t.me/' + bot + '?start=ref_' + me.id : ''; };
+  var refLink = function (bot) { return bot ? 'https://t.me/' + bot + (cfg.miniApp ? '/' + cfg.miniApp + '?startapp=ref_' : '?start=ref_') + me.id : ''; };
   var REF = { t: 0, d: null };
 
   /* ===================== РЕФЕРАЛЬНАЯ ССЫЛКА ===================== */
@@ -10,7 +10,7 @@
     var done = function () { toast('Ссылка скопирована'); buzz('ok'); };
     if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(txt).then(done).catch(fallback);
     fallback();
-    function fallback() { var t = document.createElement('textarea'); t.value = txt; t.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); done(); } catch (e) { window.prompt('Скопируй ссылку', txt); } t.remove(); }
+    function fallback() { var t = document.createElement('textarea'); t.value = txt; t.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(t); t.select(); try { if (!document.execCommand('copy')) throw Error(); done(); } catch (e) { window.prompt('Скопируй ссылку', txt); } t.remove(); }
   }
   function share(link) {
     var text = '🎰 Заходи в Royal Spin! По моей ссылке тебе сразу ' + fm(cfg.refBonus) + ' фишек, и мне тоже. Сыграем вместе?';
@@ -25,7 +25,7 @@
     box.innerHTML = '<div class="refhero43"><div class="gift43">🎁</div><div><small>ПРИГЛАШАЙ ДРУЗЕЙ</small><h2>+' + bonus + ' тебе и другу</h2></div></div>' +
       (link ? '<div class="reflink43"><span id="rl43">' + E(link.replace('https://', '')) + '</span><button id="rc43">Копировать</button></div><button class="go go43" id="rs43">📤 Отправить ссылку другу</button>'
         : '<div class="warn43">Ссылка пока недоступна: бот не подключён. Администратору: открой <b>/api/setup?key=ПАРОЛЬ</b> или задай переменную <b>BOT_USERNAME</b> в Vercel.</div>') +
-      '<div class="refsteps43"><div><i>1</i><span>Отправь ссылку другу в Telegram</span></div><div><i>2</i><span>Друг жмёт <b>«Запустить»</b> в боте и открывает игру</span></div><div><i>3</i><span>Вам обоим сразу <b>+' + bonus + '</b> 🪙, он появится в списке ниже и в друзьях, а тебе придёт сообщение</span></div></div>' +
+      '<div class="refsteps43"><div><i>1</i><span>Отправь ссылку другу в Telegram</span></div><div><i>2</i><span>Новый игрок открывает игру по ссылке. Если открылся чат — нажимает «Запустить», затем «Открыть приложение»</span></div><div><i>3</i><span>Вам обоим сразу <b>+' + bonus + '</b> 🪙, он появится в списке ниже и в друзьях, а тебе придёт сообщение</span></div></div>' +
       '<div class="refstat43"><div><b>' + ((d && d.refs_n) != null ? d.refs_n : (me.refs || 0)) + '</b><small>приглашено</small></div><div><b>+' + fm(d ? d.earn : (me.refEarn || 0)) + '</b><small>заработано</small></div><div><b>' + (d ? d.refs.filter(function (x) { return x.online; }).length : 0) + '</b><small>сейчас в сети</small></div></div>' +
       '<h3 class="refh43">Кого ты пригласил</h3><div class="reflist43">' + (!d ? '<small>Загрузка…</small>' : d.refs.length ? d.refs.map(function (x) {
         return '<div class="refrow43"><span class="av43">' + E(x.avatar) + (x.online ? '<i class="on43"></i>' : '') + '</span><span class="rn43"><b>' + E(x.nick) + '</b><small>' + when(x.t) + ' · ' + (x.games ? 'сыграл ' + x.games : 'ещё не играл') + '</small></span><span class="rb43">+' + fm(x.b || cfg.refBonus) + ' ✓</span><button data-ch="' + E(x.id) + '" data-n="' + E(x.nick) + '">⚔️</button></div>';
@@ -38,7 +38,7 @@
   function loadRef(box) {
     if (REF.d && Date.now() - REF.t < 20000) return refCard(box);
     refCard(box);
-    api('ref_list').then(function (r) { REF.d = r; REF.t = Date.now(); if (r.bot) cfg.bot = r.bot; if (box.isConnected) refCard(box); }).catch(function () {});
+    api('ref_list').then(function (r) { REF.d = r; REF.t = Date.now(); if (r.bot) cfg.bot = r.bot; if (box.isConnected) refCard(box); }).catch(function () { if (!box.isConnected) return; var list = box.querySelector('.reflist43'); list.innerHTML = '<button>Не удалось обновить список · Повторить</button>'; list.firstChild.onclick = function () { loadRef(box); }; });
   }
   var prevSocial = window.drawSocial;
   window.drawSocial = function () {

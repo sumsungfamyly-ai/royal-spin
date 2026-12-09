@@ -198,9 +198,9 @@
         try { RS.set('cf43', true); } catch (e) {}
         try {
           $('#m').className = 'msg'; $('#m').textContent = '';
-          var v = await api('flip', { side: side, bet: stake });
-          var turns = 6 + Math.floor(Math.random() * 3), end = Math.ceil(ang / 360) * 360 + turns * 360 + (v.result === 'tails' ? 180 : 0), D = calm() ? 300 : 2100;
-          var KF = [[0, 0, 0, 1], [.12, -60, .14, 1], [.3, -175, .42, 1.12], [.45, -205, .6, 1.16], [.62, -150, .78, 1.08], [.8, -12, .97, 1], [.86, 0, 1, 1], [.91, -18, 1, 1], [.96, 0, 1, 1], [.98, -4, 1, 1], [1, 0, 1, 1]];
+          var v = await api('flip', { side: side, bet: stake }); root.querySelector('.cfstage43').classList.add('fly45'); setTimeout(function () { var x = root.querySelector('.cfstage43'); if (x) x.classList.remove('fly45'); }, calm() ? 300 : 3300);
+          var turns = 6 + Math.floor(Math.random() * 3), end = Math.ceil(ang / 360) * 360 + turns * 360 + (v.result === 'tails' ? 180 : 0), D = calm() ? 300 : 3400;
+          var KF = [[0, 0, 0, 1], [.1, -90, .12, 1.04], [.26, -230, .36, 1.2], [.4, -262, .52, 1.26], [.56, -220, .7, 1.18], [.74, -90, .9, 1.06], [.84, 0, .985, 1], [.89, -26, 1, 1], [.94, 0, 1, 1], [.97, -6, 1, 1], [1, 0, 1, 1]];
           var wob = function (o) { return o < .82 ? Math.sin(o * 40) * 14 : o < .96 ? Math.sin(o * 60) * 6 * (1 - o) * 8 : 0; };
           await Promise.all([
             anim(lift, KF.map(function (k) { return { offset: k[0], transform: 'translateY(' + k[1] + 'px) scale(' + k[3] + ')' }; }), { duration: D, easing: 'linear' }),
@@ -210,7 +210,7 @@
           ang = end % 360; coin.style.transform = 'rotateX(' + ang + 'deg)';
           var won = v.win > 0; glow.className = 'cfglow43 ' + (won ? 'win' : 'lose'); setTimeout(function () { glow.className = 'cfglow43'; }, 1600);
           rs.className = 'cfres43 on ' + (won ? 'win' : 'lose'); rs.textContent = v.result === 'heads' ? '♛ КОРОНА' : '♠ ПИКА';
-          coin.classList.add('shine43'); setTimeout(function () { coin.classList.remove('shine43'); }, 900);
+          coin.classList.add('shine43'); setTimeout(function () { coin.classList.remove('shine43'); }, 900); if (!calm()) { var st = root.querySelector('.cfstage43'); for (var q = 0; q < 14; q++) { var sp = document.createElement('i'); sp.className = 'cfsp45' + (won ? ' w' : ''); sp.style.setProperty('--a', (q * 360 / 14) + 'deg'); sp.style.setProperty('--d', (60 + Math.random() * 60) + 'px'); st.appendChild(sp); setTimeout(function (x) { return function () { x.remove(); }; }(sp), 1100); } }
           res('#m', v.win, stake); try { snd('tick'); } catch (e) {}
           h.unshift(v.result); h = h.slice(0, 14); try { localStorage.setItem('cf43h', JSON.stringify(h)); } catch (e) {} paintH();
         } finally { go.disabled = false; try { RS.set('cf43', false); } catch (e) {} }

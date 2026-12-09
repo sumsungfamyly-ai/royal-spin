@@ -8,6 +8,7 @@
   var PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
   var UPG = [1.5, 2, 3, 5, 10];
   var BBS = [[[0,0]],[[0,0],[0,1]],[[0,0],[1,0]],[[0,0],[0,1],[0,2]],[[0,0],[1,0],[2,0]],[[0,0],[0,1],[1,0],[1,1]],[[0,0],[0,1],[0,2],[1,0],[1,1],[1,2],[2,0],[2,1],[2,2]],[[0,0],[1,0],[1,1]],[[0,0],[0,1],[1,0]],[[0,0],[0,1],[0,2],[0,3]],[[0,0],[1,0],[2,0],[3,0]],[[0,0],[0,1],[1,1]],[[0,1],[1,0],[1,1]],[[0,0],[1,0],[2,0],[2,1]],[[0,0],[0,1],[0,2],[1,0]]];
+  V.bbShapes = BBS;
   var VERB = { slots: '\uD83C\uDFB0 Крутить барабаны', dice: '\uD83C\uDFB2 Бросить кубики', roulette: '\uD83C\uDFA1 Запустить шарик', wheel: '\uD83C\uDF81 Крутить колесо', plinko: '\uD83D\uDD2E Бросить шар', card: '\uD83C\uDFB4 Тянуть карту', upgrader: '⬆️ Крутить стрелку' };
   var HOW = { slots: 'Комбинация лучше, чем у соперника — раунд твой', dice: 'Сумма больше — раунд твой', roulette: 'Число больше — раунд твой', wheel: 'Приз больше — раунд твой', plinko: 'Множитель больше — раунд твой', card: 'Карта старше — раунд твой', flip: 'Угадал сторону, а соперник нет — раунд твой', rps: 'Камень бьёт ножницы, ножницы — бумагу, бумага — камень',
     upgrader: 'Стрелка в зелёном — попал. Попал с бо́льшим множителем — раунд твой',
@@ -17,7 +18,7 @@
   function card(c, cls) { var red = c.s === 1 || c.s === 2; return '<span class="pc43' + (red ? ' red' : '') + (cls ? ' ' + cls : '') + '"><b>' + RN(c.r) + '</b><i>' + SUIT[c.s] + '</i></span>'; }
   function die(n) { return '<span class="die43">' + Array.from({ length: 9 }, function (_, i) { return '<i' + (PIPS[n].indexOf(i) > -1 ? ' class="on"' : '') + '></i>'; }).join('') + '</span>'; }
   function sym(s) { return window.__slotSticker ? window.__slotSticker(s) : s; }
-  function rps(m) { return window.__rpsSvg && window.__rpsSvg[m] ? window.__rpsSvg[m] : { r: '✊', p: '✋', s: '✌️' }[m]; }
+  function rps(m) { return V.S45 ? V.S45.hand(m) : window.__rpsSvg && window.__rpsSvg[m] ? window.__rpsSvg[m] : { r: '✊', p: '✋', s: '✌️' }[m]; }
   function coin(face) { return '<span class="pcoin43 ' + face + '">' + (V.coinFace ? V.coinFace(face === 'heads', 'pvc' + (uid++)) : (face === 'heads' ? '♛' : '♠')) + '</span>'; }
   var SIDE = function (f) { return f === 'heads' ? 'Корона' : 'Пика'; };
   var chance = function (m) { return Math.round((100 - (cfg.edge == null ? 3 : cfg.edge)) / m * 10) / 10; };
@@ -41,42 +42,89 @@
     return anim(n, [{ transform: 'rotate(' + from + 'deg)' }, { transform: 'rotate(' + end + 'deg)' }], { duration: ms || 2200, easing: 'cubic-bezier(.12,.62,.1,1)' });
   }
 
-  /* ---------- раунды: итог одного действия ---------- */
-  function showD(g, d) {
-    if (!d) return '<div class="rq43">?</div>';
-    if (d.hidden) return '<div class="rq43 ready">✓<small>сделал выбор</small></div>';
-    if (g === 'slots') return '<div class="rsl43 ' + d.kind + '">' + d.reels.map(function (s) { return '<span>' + sym(s) + '</span>'; }).join('') + '</div><small class="rcap44">' + (d.kind === 'triple' ? 'Три в ряд!' : d.kind === 'pair' ? 'Пара' : 'Без совпадений') + '</small>';
-    if (g === 'dice') return '<div class="rdc43">' + die(d.d[0]) + die(d.d[1]) + '<b>' + (d.d[0] + d.d[1]) + '</b></div>';
-    if (g === 'roulette') return '<div class="rrl43"><span class="ball43 ' + d.color + '">' + d.n + '</span></div>';
-    if (g === 'wheel') return '<div class="rwh43"><b>' + fm(d.prize) + '</b><small>приз</small></div>';
-    if (g === 'plinko') return '<div class="rpl43"><b>x' + d.mult + '</b><small>лунка ' + (d.slot + 1) + '</small></div>';
-    if (g === 'card') return '<div class="rcd43">' + card({ r: d.r, s: d.s }, 'big') + '</div>';
-    if (g === 'flip') return '<div class="rfl43">' + coin(d.coin) + '<small>ставил на «' + SIDE(d.side) + '» · ' + (d.side === d.coin ? '<b class="ok">угадал</b>' : '<b class="no">мимо</b>') + '</small></div>';
-    if (g === 'rps') return '<div class="rrp43">' + rps(d.move) + '</div>';
+  /* ---------- v45: у каждой игры свой большой анимированный стол ---------- */
+  var S45 = V.S45;
+  var ST = {
+    slots: { ms: 3500, b: function (el) { S45.slotsBuild(el); }, pre: function (el) { S45.slotsPre(el); }, play: function (el, d) { return S45.slotsSpin(el, d.reels, d.kind); } },
+    dice: { ms: 2600, b: function (el) { el.innerHTML = '<div class="dt45 duel"><div class="dtpair45">' + S45.die(3, 'a') + S45.die(5, 'b') + '</div></div>'; },
+      pre: function (el) { el.querySelectorAll('.dc45').forEach(function (x) { x.classList.add('pre45'); }); },
+      play: function (el, d) { var x = el.querySelectorAll('.dc45'); if (x.length < 2) { ST.dice.b(el); x = el.querySelectorAll('.dc45'); } x.forEach(function (c) { c.classList.remove('pre45'); }); return Promise.all([S45.roll(x[0], d.d[0], 2200, 0), S45.roll(x[1], d.d[1], 2450, 1)]); } },
+    roulette: { ms: 4500, b: function (el) { S45.rouletteBuild(el); }, pre: function (el) { S45.roulettePre(el); }, play: function (el, d) { return S45.rouletteSpin(el, d.n, 4300); } },
+    wheel: { ms: 4400, b: function (el) { S45.wheelBuild(el); }, pre: function (el) { S45.wheelPre(el); }, play: function (el, d) { return S45.wheelSpin(el, d.idx, d.prize, 4200); } },
+    plinko: { ms: 3500, b: function (el) { S45.plinkoBuild(el); }, pre: function (el) { S45.plinkoPre(el); }, play: function (el, d) { return S45.plinkoDrop(el, d.path, d.slot, d.mult, 3300); } },
+    card: { ms: 1600, b: function (el) { el.innerHTML = '<div class="hc45">' + S45.cardBack('big') + '</div>'; }, pre: function (el) { var c = el.querySelector('.hc45'); if (c) c.classList.add('pre45'); },
+      play: function (el, d) { el.innerHTML = '<div class="hc45">' + S45.card({ r: d.r, s: d.s }, { down: true, cls: 'big' }) + '</div>'; var c = el.querySelector('.cd45');
+        return S45.ani(c, [{ transform: 'translateY(-30%) rotate(-8deg) scale(.9)' }, { transform: 'none' }], { duration: 520, easing: 'cubic-bezier(.2,.8,.3,1.2)' }).then(function () { return S45.wait(250); }).then(function () { return S45.flipUp(c, 700); }); } },
+    flip: { ms: 3300, b: function (el) { S45.coinBuild(el); }, pre: function (el) { S45.coinPre(el); }, play: function (el, d) { return S45.coinFlip(el, d.coin, 3200); } },
+    rps: { ms: 2400, b: function (el, who) { S45.rpsBuild(el, who === 'op'); }, pre: function (el) { S45.rpsPre(el); }, play: function (el, d) { return S45.rpsPlay(el, d.move, 2000); } }
+  };
+  function valText(g, d, v) {
+    if (!d) return '';
+    if (g === 'slots') return (d.kind === 'triple' ? 'Три в ряд!' : d.kind === 'pair' ? 'Пара' : 'Без пары') + ' · ' + fm(v) + ' очк.';
+    if (g === 'dice') return 'Сумма ' + (d.d[0] + d.d[1]) + ' (' + d.d[0] + ' + ' + d.d[1] + ')';
+    if (g === 'roulette') return 'Число ' + d.n + (d.color === 'red' ? ' · красное' : d.color === 'black' ? ' · чёрное' : ' · зеро');
+    if (g === 'wheel') return 'Приз ' + fm(d.prize);
+    if (g === 'plinko') return 'Множитель x' + d.mult;
+    if (g === 'card') return 'Карта ' + RN(d.r) + SUIT[d.s];
+    if (g === 'flip') return (d.coin === 'heads' ? 'Корона' : 'Пика') + (d.side === d.coin ? ' — угадал' : ' — мимо');
+    if (g === 'rps') return S45.rpsName(d.move);
     return '';
   }
-  function rolling(g) {
-    if (g === 'slots') return '<div class="rsl43 spin"><span>' + sym('\uD83C\uDF52') + '</span><span>' + sym('\uD83D\uDC8E') + '</span><span>' + sym('7️⃣') + '</span></div>';
-    if (g === 'dice') return '<div class="rdc43 spin">' + die(3) + die(5) + '</div>';
-    if (g === 'roulette') return '<div class="rrl43 spin"><span class="whl43"></span></div>';
-    if (g === 'wheel') return '<div class="rwh43 spin"><span class="whl43 w2"></span></div>';
-    if (g === 'plinko') return '<div class="rpl43 spin"><span class="pball43"></span></div>';
-    if (g === 'card') return '<div class="rcd43 spin"><span class="pc43 back big"></span></div>';
-    if (g === 'flip') return '<div class="rfl43 spin">' + coin('heads') + '</div>';
-    if (g === 'rps') return '<div class="rrp43 spin">' + rps('r') + '</div>';
-    return '<div class="rq43">…</div>';
+  function shortVal(g, it) {
+    var d = it && it.d; if (!d) return '—';
+    if (g === 'slots') return (d.kind === 'triple' ? 'Три в ряд' : d.kind === 'pair' ? 'Пара' : 'Нет пары') + ' · ' + fm(it.v);
+    if (g === 'dice') return String(d.d[0] + d.d[1]);
+    if (g === 'roulette') return String(d.n);
+    if (g === 'wheel') return fm(d.prize);
+    if (g === 'plinko') return 'x' + d.mult;
+    if (g === 'card') return RN(d.r) + SUIT[d.s];
+    if (g === 'flip') return (d.coin === 'heads' ? 'Корона' : 'Пика') + (d.side === d.coin ? ' ✓' : ' ✕');
+    if (g === 'rps') return S45.rpsName(d.move);
+    if (g === 'upgrader') return d.hit ? 'x' + d.mult : '✕';
+    return '—';
   }
-  function idle(g, mine) { return '<div class="idle44">' + rolling(g) + '<small>' + (mine ? 'Твой ход — жми кнопку ниже' : 'Ждём ход соперника') + '</small></div>'; }
+  // итог раунда крупно: что выпало у тебя и у соперника и кто взял раунд
+  function verdict(g, h, n) {
+    var w = document.getElementById('pv43'); if (!w || !P) return Promise.resolve();
+    var o = oppName(), win = h.w === 'me', lose = h.w === 'op';
+    var old = w.querySelector('.verd45'); if (old) old.remove();
+    var d = document.createElement('div'); d.className = 'verd45 ' + (win ? 'win' : lose ? 'lose' : 'tie');
+    d.innerHTML = '<small>Раунд ' + n + ' · ' + E(HOW[g] || '') + '</small><div class="vrow45"><span class="' + (win ? 'w' : '') + '"><i>Ты</i><b>' + E(shortVal(g, h.me)) + '</b></span><em>vs</em><span class="' + (lose ? 'w' : '') + '"><i>' + E(o.n) + '</i><b>' + E(shortVal(g, h.op)) + '</b></span></div>' +
+      '<strong>' + (win ? 'Раунд твой! +1' : lose ? 'Раунд за соперником' : 'Ничья в раунде') + '</strong>';
+    w.appendChild(d); holdFor(2900);
+    if (win) { buzz('ok'); try { snd('win'); } catch (e) {} } else if (lose) buzz('err');
+    return S45.wait(2600).then(function () { d.classList.add('out'); return S45.wait(320); }).then(function () { d.remove(); });
+  }
+  // подпись под столом: результат и подсказка, чей сейчас ход
+  function capPaint(cap, who, rt, hid) {
+    if (!cap || !P || !P.v) return; var v = P.v, R = v.r, mine = who === 'me', line = '';
+    if (v.status === 'active') {
+      var done = !!R.cur[who];
+      if (mine) line = done ? 'Ты сходил · ждём соперника…' : (!v.seq || R.turn === 'me') ? 'Раунд ' + R.n + ' — твой ход, жми кнопку ниже' : 'Раунд ' + R.n + ' — сейчас ходит соперник';
+      else line = hid ? 'Соперник выбрал — покажем после твоего хода' : done ? 'Соперник сходил' : (!v.seq || R.turn === 'op') ? 'Раунд ' + R.n + ' — ход соперника' : 'Соперник ждёт своей очереди';
+    }
+    var h = (rt ? '<b>' + E(rt) + '</b>' : '') + (line ? '<small>' + line + '</small>' : '');
+    if (cap.dataset.h !== h) { cap.dataset.h = h; cap.innerHTML = h; }
+  }
+  // раунды ещё показываются (анимация, итог раунда) — экран результата ждёт
+  function roundsBusy() {
+    if (!P || !P.v || !P.v.r) return false; var R = P.v.r, n = R.hist.length;
+    if (P.spin.me || P.spin.op || P.vb) return true;
+    if (!n) return false;
+    return (P.sn.me || 0) < n || (P.sn.op || 0) < n || (P.verdN || 0) < n;
+  }
+  // размеры стола под доступное место в половине экрана
+  var RO = window.ResizeObserver ? new ResizeObserver(function (es) { es.forEach(function (e) { var t = e.target, cw = t.clientWidth, chh = t.clientHeight; t.style.setProperty('--W', Math.max(120, cw) + 'px'); t.style.setProperty('--S', Math.max(90, chh - 62) + 'px'); }); }) : null;
 
   /* ---------- построение экрана ---------- */
   V.pvOpen = function (id) {
     if (P && P.id === id && document.getElementById('pv43')) return;
     V.pvClose(true);
-    P = { id: id, v: null, rev: -1, off: 0, names: {}, shown: {}, spin: {}, timer: 0, raf: 0, resShown: false, busy: false, sel: { side: 'heads', move: 'r', mult: 2 }, focus: null, hold: 0, ft: 0, toss: false, bb: { sel: -1 }, seen: {}, upHold: {}, ut: {}, histN: null };
+    P = { id: id, v: null, rev: -1, off: 0, names: {}, shown: {}, spin: {}, timer: 0, raf: 0, resShown: false, busy: false, sel: { side: 'heads', move: 'r', mult: 2 }, focus: null, hold: 0, ft: 0, toss: false, bb: { sel: -1 }, seen: {}, upHold: {}, ut: {}, histN: null, sn: {}, anim: { me: Promise.resolve(), op: Promise.resolve() }, res: {}, verdN: null, vb: 0, focusAt: 0, dt: 0, rt: 0 };
     var w = document.createElement('div'); w.id = 'pv43'; w.className = 'pv43 enter';
-    w.innerHTML = '<div class="pvh43 op" id="pvop"><div class="pvbar43" id="pvbo"></div><div class="pvst43" id="pvso"><div class="pvload43">Загрузка…</div></div></div>' +
+    w.innerHTML = '<div class="pvh43 op" id="pvop"><div class="pvbar43" id="pvbo"></div><div class="pvlab45" id="pvlo">Поле соперника</div><div class="pvst43" id="pvso"><div class="pvload43">Загрузка…</div></div></div>' +
       '<div class="pvmid43" id="pvmid"></div>' +
-      '<div class="pvh43 me" id="pvme"><div class="pvst43" id="pvsm"></div><div class="pvac43" id="pvac"></div><div class="pvbar43" id="pvbm"></div></div>' +
+      '<div class="pvh43 me" id="pvme"><div class="pvlab45" id="pvlm">Твоё поле</div><div class="pvst43" id="pvsm"></div><div class="pvac43" id="pvac"></div><div class="pvbar43" id="pvbm"></div></div>' +
       '<div class="pvturn44" id="pvturn"></div>' +
       '<button class="pvfl43" id="pvfl" aria-label="Сдаться">\uD83C\uDFF3</button>';
     document.body.appendChild(w); document.body.classList.add('pvon43');
@@ -89,7 +137,7 @@
     poll();
   };
   V.pvClose = function (silent) {
-    if (!P) return; clearTimeout(P.timer); clearTimeout(P.ft); clearTimeout(P.ut.me); clearTimeout(P.ut.op); cancelAnimationFrame(P.raf); P = null;
+    if (!P) return; if (RO) RO.disconnect(); clearTimeout(P.resultTimer); clearTimeout(P.timer); clearTimeout(P.ft); clearTimeout(P.dt); clearTimeout(P.rt); clearTimeout(P.raf); clearTimeout(P.ut.me); clearTimeout(P.ut.op); cancelAnimationFrame(P.raf); P = null;
     var t = document.getElementById('toss44'); if (t) t.remove();
     var w = document.getElementById('pv43'); if (w) { if (silent) w.remove(); else { w.classList.add('out'); setTimeout(function () { w.remove(); }, 380); } }
     document.body.classList.remove('pvon43'); try { tg.disableClosingConfirmation(); } catch (e) {}
@@ -103,6 +151,7 @@
   }
   function apply(r) {
     if (!P || !r) return;
+    if (r.pv && r.pv.rev <= P.rev) return;
     if (r.now) P.off = r.now - Date.now();
     if (r.me) try { setMe(r.me); } catch (e) {}
     if (r.same || !r.pv) return;
@@ -112,25 +161,30 @@
   var snow = function () { return Date.now() + (P ? P.off : 0); };
   function act(a, inp) {
     if (!P || P.busy) return; P.busy = true; var id = P.id;
-    return api('pv_act', { id: id, act: a, inp: inp || {} }).then(function (r) { if (P && P.id === id) apply(r); }).catch(function (e) { toast(e.message); buzz('err'); if (P && P.v) { P.spin.me = 0; P.shown.me = null; var ac = document.getElementById('pvac'); if (ac) ac.dataset.sig = ''; render(P.v); } }).then(function () { if (P) P.busy = false; });
+    return api('pv_act', { id: id, round: P.v.r && P.v.r.n, act: a, inp: inp || {} }).then(function (r) { if (P && P.id === id) apply(r); }).catch(function (e) { toast(e.message); buzz('err'); if (P && P.id === id && P.v) { P.bb.opt = 0; P.spin.me = 0; if (P.v.game === 'upgrader') P.shown.me = null; document.querySelectorAll('#pvsm .pre45').forEach(function (x) { x.classList.remove('pre45'); }); var cp = document.querySelector('#pvsm .rcap45'); if (cp) cp.dataset.h = ''; var ac = document.getElementById('pvac'); if (ac) ac.dataset.sig = ''; render(P.v); } }).then(function () { if (P && P.id === id) P.busy = false; });
   }
   function oppName() { if (!P) return {}; var ks = Object.keys(P.names || {}), mid = String(me.id), k = ks.filter(function (x) { return x !== mid; })[0]; return (P.names || {})[k] || { n: 'Соперник', av: '\uD83D\uDC64' }; }
 
-  /* ---------- жребий: кто ходит первым ---------- */
+  /* ---------- жребий: кто ходит первым (монетка медленно взлетает и падает) ---------- */
   function toss(v) {
     if (P.toss) return; P.toss = true;
-    var left = v.t0 + v.toss - snow(); if (left < 900) return;
+    var left = v.t0 + v.toss - snow(); if (left < 1200) return;
     var o = oppName(), meFirst = v.first === 'me';
     var d = document.createElement('div'); d.id = 'toss44'; d.className = 'toss44';
-    d.innerHTML = '<div class="tsc44"><small>Жребий</small><h3>Кто ходит первым?</h3><div class="tsst44"><div class="tscn44"><div class="tsf44 a"><span>' + E(me.avatar || '\uD83D\uDE0E') + '</span><b>Ты</b></div><div class="tsf44 b"><span>' + E(o.av) + '</span><b>' + E(o.n) + '</b></div></div></div><p id="tsr44">Монетка в воздухе…</p></div>';
+    d.innerHTML = '<div class="tsc44"><small>Жребий</small><h3>Кто ходит первым?</h3><div class="tsst44"><div class="tsl45"><div class="tscn44"><div class="tsf44 a"><span>' + E(me.avatar || '\uD83D\uDE0E') + '</span><b>Ты</b></div><div class="tsf44 b"><span>' + E(o.av) + '</span><b>' + E(o.n) + '</b></div></div></div><div class="tssh45"></div></div><p id="tsr44">Монетка в воздухе…</p></div>';
     document.body.appendChild(d);
-    var c = d.querySelector('.tscn44'), spin = left > 2200 ? 1500 : Math.max(500, left - 800), end = 360 * 5 + (meFirst ? 0 : 180);
-    anim(c, [{ transform: 'translateY(0) rotateY(0)' }, { transform: 'translateY(-60px) rotateY(' + end / 2 + 'deg)', offset: .5 }, { transform: 'translateY(0) rotateY(' + end + 'deg)' }], { duration: spin, easing: 'cubic-bezier(.3,.6,.4,1)' }).then(function () {
+    var c = d.querySelector('.tscn44'), l = d.querySelector('.tsl45'), sh = d.querySelector('.tssh45'), spin = Math.max(900, Math.min(4300, left - 1400)), end = 360 * 7 + (meFirst ? 0 : 180);
+    // взлёт быстрый, падение медленное, в конце пару раз подпрыгивает
+    var K = [[0, 0, 0], [.16, -150, .2], [.3, -185, .36], [.42, -175, .5], [.62, -110, .7], [.8, -30, .9], [.86, 0, .97], [.9, -16, .99], [.95, 0, 1], [.975, -4, 1], [1, 0, 1]];
+    anim(l, K.map(function (k) { return { offset: k[0], transform: 'translateY(' + k[1] + 'px)' }; }), { duration: spin, easing: 'linear' });
+    anim(sh, K.map(function (k) { return { offset: k[0], transform: 'scale(' + (1 + k[1] / 260).toFixed(2) + ')', opacity: (0.8 + k[1] / 300).toFixed(2) }; }), { duration: spin, easing: 'linear' });
+    var tk = [.3, .5, .65, .78, .86, .95]; tk.forEach(function (t) { setTimeout(function () { try { snd('tick'); } catch (e) {} }, spin * t); });
+    anim(c, K.map(function (k) { return { offset: k[0], transform: 'rotateY(' + (end * k[2]).toFixed(1) + 'deg) rotateX(' + (k[0] < .86 ? Math.sin(k[0] * 30) * 14 : 0).toFixed(1) + 'deg)' }; }), { duration: spin, easing: 'linear' }).then(function () {
       c.style.transform = 'rotateY(' + (meFirst ? 0 : 180) + 'deg)';
       var t = d.querySelector('#tsr44'); if (t) t.innerHTML = 'Первым ходит: <b>' + (meFirst ? 'Ты' : E(o.n)) + '</b>' + (v.kind === 'rounds' ? '<small>дальше начинаете по очереди</small>' : '');
-      d.classList.add('done'); buzz(meFirst ? 'ok' : 'medium');
+      d.classList.add('done'); buzz(meFirst ? 'ok' : 'medium'); try { snd(meFirst ? 'win' : 'reel'); } catch (e) {}
     });
-    setTimeout(function () { d.classList.add('out'); setTimeout(function () { d.remove(); }, 320); }, Math.max(1200, left - 250));
+    setTimeout(function () { d.classList.add('out'); setTimeout(function () { d.remove(); }, 320); }, Math.max(spin + 1100, left - 250));
   }
 
   /* ---------- игра по очереди: показываем поле того, кто ходит ---------- */
@@ -138,10 +192,13 @@
     var w = document.getElementById('pv43'); if (!w || !P) return;
     var now = Date.now();
     if (P.focus === want) return;
-    if (now < P.hold && P.focus) { clearTimeout(P.ft); P.ft = setTimeout(function () { if (P && P.v) render(P.v); }, P.hold - now + 40); return; }
-    var first = P.focus == null; P.focus = want;
+    if (P.v.game !== 'upgrader' && now < P.hold && P.focus) { clearTimeout(P.ft); P.ft = setTimeout(function () { if (P && P.v) render(P.v); }, P.hold - now + 40); return; }
+    var first = P.focus == null; P.focus = want; P.focusAt = first ? now - 400 : now;
     w.classList.toggle('fo', want === 'op'); w.classList.toggle('fm', want === 'me');
-    if (!first || why) turnBanner(want === 'me' ? 'Твой ход' : 'Ходит ' + oppName().n, why || '');
+    var lo = w.querySelector('#pvlo'), lm = w.querySelector('#pvlm'), o = oppName();
+    if (lo) lo.innerHTML = 'Поле соперника · <b>' + E(o.n) + '</b>' + (want === 'op' ? ' играет' : '');
+    if (lm) lm.innerHTML = want === 'me' ? '<b>Твоё поле</b> · твой ход' : 'Твоё поле';
+    if (!first || why) turnBanner(want === 'me' ? 'Твой ход' : 'Ходит ' + o.n, why || '');
     if (want === 'me' && !first) buzz('medium');
   }
   function turnBanner(t, sub) {
@@ -153,10 +210,11 @@
 
   function render(prev) {
     var v = P.v, w = document.getElementById('pv43'); if (!w) return;
-    w.dataset.g = v.game; w.dataset.k = v.kind; w.classList.toggle('seq43', !!v.seq);
+    w.dataset.g = v.game; w.dataset.k = v.kind; w.classList.toggle('seq43', !!v.seq && v.game !== 'upgrader');
     if ((v.seq || v.kind === 'turn') && v.status === 'active') toss(v);
     var o = oppName(), fee = Math.floor(v.bet * 2 * (cfg.duelFee || 0) / 100);
-    var sc = v.kind === 'rounds' ? v.r.sc : null;
+    var hn = v.kind === 'rounds' ? (v.game !== 'upgrader' && P.verdN != null ? Math.min(P.verdN, v.r.hist.length) : v.r.hist.length) : 0;
+    var sc = v.kind === 'rounds' ? v.r.hist.slice(0, hn).reduce(function (a, h) { if (h.w) a[h.w]++; return a; }, { me: 0, op: 0 }) : null;
     var dots = function (who) { if (!sc) return ''; var n = v.r.need; return '<span class="dots43">' + Array.from({ length: n }, function (_, i) { return '<i' + (sc[who] > i ? ' class="on"' : '') + '></i>'; }).join('') + '</span>'; };
     var st = function (who) {
       if (v.kind === 'run') { var s = v[who]; if (!s) return ''; if (s.done) return s.v > 0 ? '<em class="ok">итог ' + runScore(v.game, s) + '</em>' : '<em class="no">' + (v.game === 'blackjack' ? 'перебор' : v.game === 'crash' ? 'не успел' : 'проиграл забег') + '</em>'; return v.seq && v.cur !== who ? '<em>ждёт</em>' : '<em class="hot">играет…</em>'; }
@@ -172,54 +230,81 @@
     else if (v.kind === 'run') renderRun(prev);
     else renderTurn(prev);
     timerLoop();
-    if (v.status === 'done' && !P.resShown) { P.resShown = true; setTimeout(showResult, v.kind === 'turn' ? 2600 : v.game === 'upgrader' ? 2700 : 1500); }
+    if (v.status === 'done' && !P.resShown) {
+      if (v.kind === 'rounds' && v.game !== 'upgrader') { if (!roundsBusy()) { P.resShown = true; P.resultTimer = setTimeout(showResult, 700); } else { clearTimeout(P.rt); P.rt = setTimeout(function () { if (P && P.v) render(P.v); }, 400); } }
+      else { P.resShown = true; P.resultTimer = setTimeout(showResult, v.kind === 'turn' ? 3400 : v.game === 'upgrader' ? 2700 : 1800); }
+    }
   }
   function runScore(g, s) { return g === 'mines' ? s.v + ' \uD83D\uDC8E' : g === 'blackjack' ? (s.v === 22 ? 'блэкджек' : s.v) : g === 'crash' ? 'x' + s.v : g === 'blockblast' ? s.v + ' очк.' : s.v + (g === 'chicken' ? ' пол.' : ' верн.'); }
   function timerLoop() {
-    cancelAnimationFrame(P.raf);
+    cancelAnimationFrame(P.raf); clearTimeout(P.raf);
     var step = function () {
       if (!P || !P.v) return; var v = P.v, el = document.getElementById('pvtm'), now = snow();
       if (el) {
         var mine = !v.seq || (v.kind === 'rounds' ? v.r.turn === 'me' : true);
         var dl = v.status !== 'active' || !mine ? 0 : v.kind === 'rounds' ? v.r.dl : v.kind === 'turn' ? v.rv.dl : 0, t = dl ? Math.max(0, Math.ceil((dl - now) / 1000)) : 0;
-        el.textContent = t ? '⏱ ' + t + ' с' : ''; el.classList.toggle('low', t > 0 && t <= 5);
+        var tt = t ? '⏱ ' + t + ' с' : ''; if (el.__t !== tt) { el.__t = tt; el.textContent = tt; el.classList.toggle('low', t > 0 && t <= 5); }
       }
-      if (v.game === 'crash') crashFrame(now);
-      P.raf = requestAnimationFrame(step);
+      if (v.game === 'crash') { crashFrame(now); P.raf = requestAnimationFrame(step); } else P.raf = setTimeout(step, 250);
     };
     P.raf = requestAnimationFrame(step);
   }
 
   /* ---------- раунды ---------- */
   function renderRounds(prev) {
-    var v = P.v, g = v.game, R = v.r, w = document.getElementById('pv43');
+    var v = P.v, g = v.game, R = v.r, w = document.getElementById('pv43'), st = ST[g];
     if (P.histN != null && R.hist.length > P.histN) { P.upHold.me = P.upHold.op = Date.now() + 2600; holdFor(2200); }
     P.histN = R.hist.length;
+    var last = R.hist[R.hist.length - 1];
+    // что сейчас показывать у игрока: его ход в текущем раунде или итог прошлого раунда
+    // по порядку: сначала непоказанный итог прошлого раунда, потом ход в текущем
+    var cur = function (who) { var sn = P.sn[who] || 0; if (last && sn < R.hist.length) return { it: last[who], key: 'r' + R.hist.length, n: R.hist.length }; if (R.cur[who]) return { it: R.cur[who], key: 'r' + R.n + (R.cur[who].hidden ? 'h' : ''), n: R.n }; if (last) return { it: last[who], key: 'r' + R.hist.length, n: R.hist.length }; return null; };
+    var pend = function (who) { var c = cur(who); return !!(st && c && c.it && !c.it.hidden && P.shown[who] !== c.key); };
+    if (v.seq) {
+      // по очереди: сначала досматриваем непоказанный ход, потом переключаемся на того, кто ходит
+      var want = g === 'upgrader' && v.status === 'active' ? R.turn : P.focus && pend(P.focus) ? P.focus : pend('op') ? 'op' : pend('me') ? 'me' : v.status === 'active' ? R.turn : (P.focus || 'me');
+      var why = want === 'op' && pend('op') ? 'Смотри, что выпадет у соперника' : R.turn === 'me' && R.cur.op ? 'Соперник уже сходил — теперь ты' : R.turn === 'op' && R.cur.me ? 'Ты сходил — теперь он' : R.n > 1 ? 'Раунд ' + R.n : '';
+      focusTo(want, why);
+    }
     ['me', 'op'].forEach(function (who) {
       var box = w.querySelector(who === 'me' ? '#pvsm' : '#pvso');
-      if (!box.querySelector('.rnd43')) box.innerHTML = '<div class="rnd43"><div class="rshow43"></div><div class="rlog43"></div></div>';
-      var last = R.hist[R.hist.length - 1], show = box.querySelector('.rshow43'), item = null, rn = 0, mark = '';
-      if (R.cur[who]) { item = R.cur[who]; rn = R.n; }
-      else if (last) { item = last[who]; rn = R.hist.length; mark = last.w === who ? '<span class="rw43 win">+1</span>' : last.w ? '<span class="rw43 lose">−1</span>' : '<span class="rw43 tie">ничья</span>'; }
-      if (g === 'upgrader') upRound(who, show, R);
-      else if (!item) {
-        if (P.shown[who] !== 'w') { P.shown[who] = 'w'; show.innerHTML = idle(g, who === 'me'); }
-      } else {
-        var key = rn + (item.hidden ? 'h' : '');
-        if (P.shown[who] !== key) {
-          P.shown[who] = key; var html = showD(g, item) + mark;
-          if (item.hidden) show.innerHTML = html;
-          else {
-            if (!P.spin[who]) { show.innerHTML = rolling(g); P.spin[who] = Date.now(); }
-            var wait = Math.max(120, (g === 'rps' ? 700 : 1050) - (Date.now() - P.spin[who]));
-            holdFor(wait + 1500);
-            (function (k, h) { setTimeout(function () { if (!P || P.shown[who] !== k) return; P.spin[who] = 0; show.innerHTML = h; anim(show.firstChild, [{ transform: 'scale(.6)', opacity: 0 }, { transform: 'scale(1.08)', opacity: 1, offset: .7 }, { transform: 'none' }], { duration: 420, easing: 'ease-out' }); if (who === 'me') V.buzz('medium'); }, wait); })(key, html);
-          }
-        } else if (mark && !P.spin[who] && !show.querySelector('.rw43')) { show.insertAdjacentHTML('beforeend', mark); anim(show.lastChild, [{ transform: 'scale(1.7)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 380 }); }
+      if (!box.querySelector('.rnd43')) {
+        box.innerHTML = '<div class="rnd43 r45"><div class="rshow43"></div><div class="rcap45"></div><div class="rlog43"></div></div>';
+        if (st) st.b(box.querySelector('.rshow43'), who);
+        if (RO && !box.__ro) { box.__ro = 1; RO.observe(box); }
       }
-      box.querySelector('.rlog43').innerHTML = R.hist.map(function (h, i) { return '<i class="' + (h.w === who ? 'w' : h.w ? 'l' : 't') + '" title="Раунд ' + (i + 1) + '"></i>'; }).join('');
+      var show = box.querySelector('.rshow43'), cap = box.querySelector('.rcap45'), c = cur(who), mine = who === 'me';
+      if (g === 'upgrader') upRound(who, show, R);
+      else if (st) {
+        if (!c || !c.it) { if (!P.spin[who]) capPaint(cap, who, P.res[who]); }
+        else if (c.it.hidden) { if (P.shown[who] !== c.key) { P.shown[who] = c.key; S45.rpsReady(show); } capPaint(cap, who, null, true); }
+        else if (P.shown[who] !== c.key) {
+          var vis = !P.spin[who] && (!v.seq || (P.focus === who && Date.now() - P.focusAt > 650));
+          if (!vis) { clearTimeout(P.dt); P.dt = setTimeout(function () { if (P && P.v) render(P.v); }, 360); }
+          else {
+            P.shown[who] = c.key; P.sn[who] = c.n; var it = c.it, k = c.key; P.spin[who] = 1;
+            cap.dataset.h = ''; cap.innerHTML = '<span class="rolling45">' + (mine ? 'Твой ход…' : E(oppName().n) + ' играет…') + '</span>';
+            holdFor(st.ms + 2800);
+            P.anim[who] = Promise.resolve().then(function () { return st.play(show, it.d, it); }).catch(function () {}).then(function () {
+              if (!P || P.shown[who] !== k) return; P.spin[who] = 0; P.res[who] = valText(g, it.d, it.v);
+              capPaint(cap, who, P.res[who]); if (cap.firstChild) S45.ani(cap.firstChild, [{ transform: 'scale(1.35)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 380, easing: 'ease-out' });
+              if (mine) buzz('medium');
+              if (P.v) render(P.v);
+            });
+          }
+        } else if (!P.spin[who]) capPaint(cap, who, P.res[who]);
+      }
+      var hn = g === 'upgrader' || P.verdN == null ? R.hist.length : Math.min(P.verdN, R.hist.length);
+      var lg = R.hist.slice(0, hn).map(function (h, i) { return '<i class="' + (h.w === who ? 'w' : h.w ? 'l' : 't') + '" title="Раунд ' + (i + 1) + '"></i>'; }).join('');
+      var lb = box.querySelector('.rlog43'); if (lb.dataset.h !== lg) { lb.dataset.h = lg; lb.innerHTML = lg; }
     });
-    if (v.seq && v.status === 'active') focusTo(R.turn, R.turn === 'me' && R.cur.op ? 'Соперник уже сходил — теперь ты' : R.turn === 'op' && R.cur.me ? 'Ты сходил — теперь он' : R.n > 1 ? 'Раунд ' + R.n : '');
+    // итог раунда — когда у обоих уже доиграла анимация
+    var n = R.hist.length, nx = (P.verdN || 0) + 1;
+    if (P.verdN == null) P.verdN = g === 'upgrader' ? n : Math.max(0, n - 1), nx = P.verdN + 1;
+    if (g !== 'upgrader' && nx <= n && !P.vb && !P.spin.me && !P.spin.op && (P.sn.me || 0) >= nx && (P.sn.op || 0) >= nx) {
+      P.verdN = nx; P.vb = 1;
+      verdict(g, R.hist[nx - 1], nx).then(function () { if (P) { P.vb = 0; if (P.v) render(P.v); } });
+    }
     var ac = w.querySelector('#pvac'), can = v.status === 'active' && !R.cur.me && (!v.seq || R.turn === 'me');
     var sig = g + ':' + can + ':' + R.n + ':' + v.status + ':' + (R.turn || '');
     if (ac.dataset.sig === sig) return; ac.dataset.sig = sig;
@@ -228,14 +313,14 @@
     var head = '<div class="how43">Раунд ' + R.n + ' · ' + HOW[g] + '</div>';
     if (g === 'flip') ac.innerHTML = head + '<div class="ac2">' + '<button class="go go43" data-a="heads">' + coin('heads') + ' Корона</button><button class="go go43" data-a="tails">' + coin('tails') + ' Пика</button></div>';
     else if (g === 'rps') ac.innerHTML = head + '<div class="ac3">' + ['r', 'p', 's'].map(function (m) { return '<button class="go go43 hand43" data-a="' + m + '">' + rps(m) + '</button>'; }).join('') + '</div>';
-    else if (g === 'upgrader') ac.innerHTML = '<div class="how43">Раунд ' + R.n + ' · 1) выбери множитель 2) крути 3) стрелка в зелёном = попал</div><div class="upc43">' + UPG.map(function (m) { return '<button data-m="' + m + '"' + (P.sel.mult === m ? ' class="on"' : '') + '>x' + m + '<small>' + chance(m) + '%</small></button>'; }).join('') + '</div><button class="go go43" data-a="go">' + VERB.upgrader + '</button>';
+    else if (g === 'upgrader') ac.innerHTML = '<div class="how43">Раунд ' + R.n + ' · твой ход. Крути один раз. Больший успешный множитель берёт очко; при равенстве — ничья.</div><div class="upc43">' + UPG.map(function (m) { return '<button data-m="' + m + '"' + (P.sel.mult === m ? ' class="on"' : '') + '>x' + m + '<small>' + chance(m) + '%</small></button>'; }).join('') + '</div><button class="go go43" data-a="go">' + VERB.upgrader + '</button>';
     else ac.innerHTML = head + '<button class="go go43" data-a="go">' + VERB[g] + '</button>';
     ac.querySelectorAll('[data-m]').forEach(function (b) { b.onclick = function () { P.sel.mult = +b.dataset.m; ac.querySelectorAll('[data-m]').forEach(function (x) { x.classList.toggle('on', x === b); }); var d = document.querySelector('#pvsm .upd44'); if (d && !(P.v.r.cur.me)) dialSet(d, P.sel.mult, chance(P.sel.mult)); buzz(); }; });
     ac.querySelectorAll('[data-a]').forEach(function (b) {
       b.onclick = function () {
         var a = b.dataset.a, inp = g === 'flip' ? { side: a } : g === 'rps' ? { move: a } : g === 'upgrader' ? { mult: P.sel.mult } : {};
         ac.querySelectorAll('button').forEach(function (x) { x.disabled = true; });
-        if (g !== 'upgrader') { var show = document.querySelector('#pvsm .rshow43'); if (show) show.innerHTML = rolling(g); P.spin.me = Date.now(); }
+        if (g !== 'upgrader') { var show = document.querySelector('#pvsm .rshow43'), cp = document.querySelector('#pvsm .rcap45'); if (show && ST[g]) ST[g].pre(show); if (cp) { cp.dataset.h = ''; cp.innerHTML = '<span class="rolling45">' + (g === 'rps' ? 'Ход сделан…' : 'Поехали…') + '</span>'; } }
         buzz('medium'); act('roll', inp);
       };
     });
@@ -244,7 +329,7 @@
   function upMark(who, show, R) {
     var last = R.hist[R.hist.length - 1];
     if (!last || P.shown[who] !== 'u' + R.hist.length || show.querySelector('.rw43') || P.spin[who]) return;
-    show.insertAdjacentHTML('beforeend', last.w === who ? '<span class="rw43 win">+1</span>' : last.w ? '<span class="rw43 lose">−1</span>' : '<span class="rw43 tie">ничья</span>');
+    show.insertAdjacentHTML('beforeend', last.w === who ? '<span class="rw43 win">+1</span>' : last.w ? '<span class="rw43 lose">без очка</span>' : '<span class="rw43 tie">ничья</span>');
     anim(show.lastChild, [{ transform: 'scale(1.7)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 380 });
   }
   function upRound(who, show, R) {
@@ -257,21 +342,21 @@
       if (P.spin[who]) return;
       var hold = (P.upHold[who] || 0) - Date.now();
       if (hold > 0) { upMark(who, show, R); clearTimeout(P.ut[who]); P.ut[who] = setTimeout(function () { if (P && P.v) render(P.v); }, hold + 30); return; }
-      if (P.shown[who] === 'w') return; P.shown[who] = 'w'; d.classList.remove('hit', 'miss'); var om = show.querySelector('.rw43'); if (om) om.remove();
+      if (P.shown[who] === 'w' + R.n + R.turn) return; P.shown[who] = 'w' + R.n + R.turn; d.classList.remove('hit', 'miss'); var om = show.querySelector('.rw43'); if (om) om.remove();
       if (P.v.status !== 'active') return;
-      if (mine) { dialSet(d, P.sel.mult, chance(P.sel.mult)); lab.innerHTML = 'Выбери множитель внизу и жми «Крутить»'; }
+      if (mine) { dialSet(d, P.sel.mult, chance(P.sel.mult)); lab.innerHTML = (P.v.seq && R.turn !== 'me' ? 'Ход соперника' : 'Выбери множитель и нажми «Крутить»'); }
       else { dialSet(d, 0, 0, '?', 'выбирает'); lab.innerHTML = 'Ждём ход соперника'; }
       return;
     }
     if (item.hidden) return;
     var key = 'u' + rn;
     if (P.shown[who] === key) { upMark(who, show, R); return; }
-    P.shown[who] = key; var x = item.d; P.spin[who] = 1; d.classList.remove('hit', 'miss');
+    if (P.spin[who]) return; var session = P; P.shown[who] = key; var x = item.d; P.spin[who] = 1; d.classList.remove('hit', 'miss');
     var old = show.querySelector('.rw43'); if (old) old.remove();
     dialSet(d, x.mult, x.ch); lab.innerHTML = 'Стрелка крутится…'; holdFor(3800);
     var tick = setInterval(function () { try { snd('tick'); } catch (e) {} }, 260);
     dialSpin(d, x.ang, 2200).then(function () {
-      clearInterval(tick); if (!P) return; P.spin[who] = 0; P.seen[who] = key; P.upHold[who] = Date.now() + 2600;
+      clearInterval(tick); if (P !== session) return; P.spin[who] = 0; P.seen[who] = key; P.upHold[who] = Date.now() + 2600;
       d.classList.add(x.hit ? 'hit' : 'miss'); dialSet(d, x.mult, x.ch, x.hit ? 'x' + x.mult : '✕', x.hit ? 'попал!' : 'мимо');
       lab.innerHTML = x.hit ? '<b class="ok">Попал в зелёное с x' + x.mult + '</b>' : '<b class="no">Мимо (ставил x' + x.mult + ')</b>';
       if (mine) { buzz(x.hit ? 'ok' : 'err'); try { snd(x.hit ? 'win' : 'lose'); } catch (e) {} }
@@ -284,6 +369,7 @@
     var v = P.v, g = v.game, w = document.getElementById('pv43');
     ['me', 'op'].forEach(function (who) {
       var box = w.querySelector(who === 'me' ? '#pvsm' : '#pvso'), s = v[who], ps = prev && prev[who];
+      if (RO && !box.__ro) { box.__ro = 1; RO.observe(box); }
       RUN[g](box, s, ps, who === 'me', v);
     });
     if (v.seq && v.status === 'active') {
@@ -325,26 +411,34 @@
       box.classList.toggle('done43', s.done);
     },
     hilo: function (box, s, ps, mine) {
-      if (!box.querySelector('.hl43')) box.innerHTML = '<div class="hl43"><div class="hlh43"></div><div class="hlc43"></div><div class="hls43"></div></div>';
-      var c = box.querySelector('.hlc43'), key = s.hist.length + ':' + s.card;
-      if (c.dataset.k !== key) { c.dataset.k = key; c.innerHTML = card({ r: s.card, s: (s.card * 7 + s.hist.length) % 4 }, 'big' + (s.bust ? ' bad' : '')); anim(c.firstChild, [{ transform: 'rotateY(90deg)' }, { transform: 'none' }], { duration: 320 }); }
-      box.querySelector('.hlh43').innerHTML = s.hist.slice(-6).map(function (r, i) { return card({ r: r, s: (r * 7 + i) % 4 }, 'mini'); }).join('');
-      box.querySelector('.hls43').innerHTML = s.bust ? '<b class="no">Не угадал</b>' : 'Угадано: <b>' + s.steps + '</b>' + (s.done ? ' ✓' : '');
+      if (!box.querySelector('.hl45d')) box.innerHTML = '<div class="hl45 hl45d"><div class="hlhist45"></div><div class="hlrow45"><div class="hlslot45"></div><div class="hldeck45"><i></i><i></i>' + S45.cardBack() + '</div></div><div class="hls43"></div></div>';
+      var slot = box.querySelector('.hlslot45'), key = s.steps + ':' + s.hist.length + ':' + s.card + (s.bust ? 'b' : '');
+      if (slot.dataset.k !== key) {
+        slot.dataset.k = key; slot.innerHTML = S45.card({ r: s.card, s: (s.card * 7 + s.hist.length) % 4 }, { down: true, cls: s.bust ? 'bad45' : s.done ? 'ok45' : '' });
+        var el = slot.firstChild; S45.ani(el, [{ transform: 'translateX(70%) rotate(8deg) scale(.85)' }, { transform: 'none' }], { duration: 340, easing: 'cubic-bezier(.2,.8,.3,1)' }).then(function () { return S45.flipUp(el, 440); });
+        if (s.bust && mine) { V.buzz('err'); try { snd('lose'); } catch (e) {} } else if (ps && s.steps > ps.steps) try { snd('gem', s.steps); } catch (e) {}
+      }
+      var hs = s.hist.slice(-6), off = s.hist.length - hs.length;
+      var hh = hs.map(function (r, i) { return S45.card({ r: r, s: (r * 7 + off + i) % 4 }, { cls: 'mini' }); }).join(''), hb = box.querySelector('.hlhist45'); if (hb.dataset.h !== hh) { hb.dataset.h = hh; hb.innerHTML = hh; }
+      box.querySelector('.hls43').innerHTML = s.bust ? '<b class="no">Не угадал</b> · итог ' + s.steps : 'Угадано: <b>' + s.steps + '</b>' + (s.done ? ' ✓' : '');
     },
     chicken: function (box, s, ps, mine) {
-      if (!box.querySelector('.ck43')) box.innerHTML = '<div class="ck43"><div class="road43">' + Array.from({ length: 11 }, function (_, i) { return '<span class="ln43' + (i === 0 ? ' st' : '') + '">' + (i ? '<small>' + i + '</small>' : '') + '</span>'; }).join('') + '<i class="hen43">\uD83D\uDC14</i><i class="car43">\uD83D\uDE97</i></div><div class="cks43"></div></div>';
-      var hen = box.querySelector('.hen43'), car = box.querySelector('.car43');
-      hen.style.left = 'calc(' + (s.steps / 11 * 100 + 100 / 22) + '% - 14px)';
-      if (s.hit && !box.dataset.hit) { box.dataset.hit = 1; car.style.left = hen.style.left; car.classList.add('go'); hen.classList.add('hit'); if (mine) { V.buzz('err'); try { snd('lose'); } catch (e) {} } }
-      else if (ps && s.steps > ps.steps) anim(hen, [{ transform: 'translateY(0)' }, { transform: 'translateY(-16px)' }, { transform: 'none' }], { duration: 300 });
-      box.querySelector('.cks43').innerHTML = s.hit ? '<b class="no">Сбила машина</b>' : 'Полос: <b>' + s.steps + '</b>' + (s.done ? ' ✓' : '');
+      if (!box.querySelector('.ck45')) {
+        box.innerHTML = '<div class="ck45"><div class="ckc45"><canvas></canvas></div><div class="cks43"></div></div>'; box.dataset.hit = '';
+        box.__hen = S45.Hen(box.querySelector('canvas'), { lanes: s.max || 10 });
+        if (mine) box.querySelector('.ckc45').onclick = function () { if (myRunTurn()) { buzz('medium'); act('step'); } };
+      }
+      box.__hen.set(s);
+      if (s.hit && !box.dataset.hit) { box.dataset.hit = 1; if (mine) { V.buzz('err'); try { snd('lose'); } catch (e) {} } }
+      box.querySelector('.cks43').innerHTML = s.hit ? '<b class="no">Сбила машина</b> · итог 0' : 'Полос: <b>' + s.steps + '</b> из ' + (s.max || 10) + (s.done ? ' ✓' : mine && myRunTurn() ? ' · нажми на дорогу или «Шаг»' : '');
     },
     blackjack: function (box, s, ps, mine) {
-      if (!box.querySelector('.bj43')) box.innerHTML = '<div class="bj43"><div class="bjh43"></div><div class="bjt43"></div></div>';
-      var h = box.querySelector('.bjh43'), n = h.children.length;
+      if (!box.querySelector('.bj45d')) box.innerHTML = '<div class="bj45 bj45d"><div class="bjshoe45"><i></i><i></i><i></i></div><div class="bjh45"></div><div class="bjt43"></div></div>';
+      var h = box.querySelector('.bjh45'), n = h.children.length;
       if (n > s.cards.length) { h.innerHTML = ''; n = 0; }
-      s.cards.slice(n).forEach(function (c, i) { h.insertAdjacentHTML('beforeend', card(c, 'big')); anim(h.lastChild, [{ transform: 'translate(40px,-60px) rotate(18deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 380, delay: i * 140, fill: 'backwards' }); });
+      s.cards.slice(n).forEach(function (c, i) { h.insertAdjacentHTML('beforeend', S45.card(c)); S45.deal(h.lastElementChild, { x: 90, y: -110 }, i * 220); setTimeout(function () { try { snd('card'); } catch (e) {} }, i * 220); });
       box.querySelector('.bjt43').innerHTML = s.bust ? '<b class="no">' + s.total + ' · перебор</b>' : '<b>' + s.total + '</b>' + (s.v === 22 ? ' · блэкджек!' : s.done ? ' ✓' : '');
+      box.classList.toggle('bust45', !!s.bust);
     },
     crash: function (box, s) {
       if (!box.querySelector('.cr43')) box.innerHTML = '<div class="cr43"><div class="sky43"><i class="rk43">\uD83D\uDE80</i><i class="bm43">\uD83D\uDCA5</i></div><b class="crm43">x1.00</b><small class="crs43"></small></div>';
@@ -376,8 +470,9 @@
     }
     var g = box.querySelector('.bbg44'), cells = g.children, moved = ps && s.mv > ps.mv;
     for (var i = 0; i < 64; i++) { var c = cells[i], k = 'c' + (s.bd[i] || 0); if (c.dataset.k !== k) { c.className = s.bd[i] ? k : ''; c.dataset.k = k; } }
+    var opt = mine && P.bb.opt; if (moved && mine) P.bb.opt = 0;
     if (moved) {
-      (s.last || []).forEach(function (i) { if (s.bd[i]) anim(cells[i], [{ transform: 'scale(.3)', opacity: .2 }, { transform: 'scale(1.12)' }, { transform: 'none', opacity: 1 }], { duration: 300, easing: 'ease-out' }); });
+      (s.last || []).forEach(function (i) { if (s.bd[i] && !opt) anim(cells[i], [{ transform: 'scale(.3)', opacity: .2 }, { transform: 'scale(1.12)' }, { transform: 'none', opacity: 1 }], { duration: 300, easing: 'ease-out' }); });
       if (s.clr && s.clr.length) {
         s.clr.forEach(function (l) { for (var j = 0; j < 8; j++) { var idx = l[0] === 'r' ? +l.slice(1) * 8 + j : j * 8 + +l.slice(1); var cc = cells[idx]; cc.classList.add('fl'); (function (x) { setTimeout(function () { x.classList.remove('fl'); }, 520); })(cc); } });
         try { snd('win'); } catch (e) {} if (mine) buzz('ok');
@@ -396,31 +491,52 @@
     if (s.done && !note) { note = document.createElement('div'); note.className = 'bbnote44'; note.textContent = s.stuck ? 'Фигуры не помещаются — итог ' + s.sc : 'Итог: ' + s.sc + ' очков'; box.querySelector('.bb44').appendChild(note); }
   }
   function bbBind(box) {
-    var g = box.querySelector('.bbg44'), t = box.querySelector('.bbt44'), drag = null;
-    var clear = function () { g.querySelectorAll('.pv,.bad').forEach(function (x) { x.classList.remove('pv', 'bad'); }); };
-    var cellAt = function (x, y) { var r = g.getBoundingClientRect(); if (x < r.left || x > r.right || y < r.top || y > r.bottom) return null; return { cx: Math.min(7, Math.floor((x - r.left) / r.width * 8)), cy: Math.min(7, Math.floor((y - r.top) / r.height * 8)) }; };
-    var preview = function (sh, at) { clear(); if (!at) return null; var f = fitAt(P.v.me.bd, sh, at.cx, at.cy); BBS[sh].forEach(function (q) { var R = f.y + q[0], C = f.x + q[1]; if (R >= 0 && R < 8 && C >= 0 && C < 8) g.children[R * 8 + C].classList.add(f.ok ? 'pv' : 'bad'); }); return f; };
-    var place = function (i, f) { if (!f || !f.ok) { buzz('err'); toast('Сюда фигура не помещается'); return; } clear(); act('place', { i: i, x: f.x, y: f.y }); };
+    var g = box.querySelector('.bbg44'), t = box.querySelector('.bbt44'), drag = null, marked = [], mk = '';
+    var clear = function () { for (var k = 0; k < marked.length; k++) marked[k].classList.remove('pv', 'bad'); marked = []; mk = ''; };
+    var cellAt = function (x, y, r) { if (x < r.left || x > r.right || y < r.top || y > r.bottom) return null; return { cx: Math.min(7, Math.floor((x - r.left) / r.width * 8)), cy: Math.min(7, Math.floor((y - r.top) / r.height * 8)) }; };
+    // подсветка меняется только когда фигура переходит на другую клетку — без лишней перерисовки
+    var preview = function (sh, at) {
+      if (!at) { clear(); return null; }
+      var f = fitAt(P.v.me.bd, sh, at.cx, at.cy), key = f.x + ':' + f.y + ':' + f.ok; if (key === mk) return f;
+      clear(); mk = key;
+      BBS[sh].forEach(function (q) { var R = f.y + q[0], C = f.x + q[1]; if (R >= 0 && R < 8 && C >= 0 && C < 8) { var el = g.children[R * 8 + C]; el.classList.add(f.ok ? 'pv' : 'bad'); marked.push(el); } });
+      return f;
+    };
+    var place = function (i, f, quiet) {
+      if (!f || !f.ok) { buzz('err'); if (!quiet) toast('Сюда фигура не помещается'); return; }
+      clear(); var sh = P.v.me.pcs[i];
+      // сразу ставим фигуру на поле, не дожидаясь ответа сервера
+      BBS[sh].forEach(function (q) { var el = g.children[(f.y + q[0]) * 8 + f.x + q[1]]; if (el) { el.className = 'c' + (1 + sh % 6); el.dataset.k = el.className; S45.ani(el, [{ transform: 'scale(.4)' }, { transform: 'scale(1.1)' }, { transform: 'none' }], { duration: 240, easing: 'ease-out' }); } });
+      var slot = t.children[i]; if (slot) slot.innerHTML = ''; t.dataset.k = ''; P.bb.opt = 1; buzz('light'); try { snd('click'); } catch (e) {}
+      act('place', { i: i, x: f.x, y: f.y });
+    };
     t.addEventListener('pointerdown', function (e) {
-      var p = e.target.closest('[data-p]'); if (!p || !myRunTurn()) return;
+      var p = e.target.closest('[data-p]'); if (!p || drag || !e.isPrimary || !myRunTurn() || P.busy) return;
       var i = +p.dataset.p, sh = P.v.me.pcs[i]; if (sh == null) return;
       e.preventDefault(); P.bb.sel = i; t.querySelectorAll('.bbs44').forEach(function (x, k) { x.classList.toggle('on', k === i); }); buzz();
-      var gh = p.cloneNode(true); gh.className = 'bbp44 ghost44'; var gr = g.getBoundingClientRect(); gh.style.setProperty('--u', (gr.width / 8) + 'px'); document.body.appendChild(gh);
-      drag = { i: i, sh: sh, gh: gh, x0: e.clientX, y0: e.clientY, mv: false, f: null };
+      var gr = g.getBoundingClientRect(), u = gr.width / 8;
+      var gh = p.cloneNode(true); gh.className = 'bbp44 ghost44'; gh.style.setProperty('--u', (u - 3).toFixed(1) + 'px'); gh.style.setProperty('--gap', '3px'); document.body.appendChild(gh);
+      drag = { i: i, sh: sh, gh: gh, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, mv: false, f: null, r: gr, raf: 0, lift: Math.max(48, u * 1.6) };
+      var paint = function () {
+        if (!drag) return; drag.raf = 0;
+        drag.gh.style.transform = 'translate3d(' + drag.x.toFixed(1) + 'px,' + (drag.y - drag.lift).toFixed(1) + 'px,0) translate(-50%,-50%)';
+        drag.f = drag.mv ? preview(drag.sh, cellAt(drag.x, drag.y - drag.lift, drag.r)) : null;
+      };
       var move = function (ev) {
-        if (!drag) return; if (Math.abs(ev.clientX - drag.x0) + Math.abs(ev.clientY - drag.y0) > 8) drag.mv = true;
-        var lift = 56; drag.gh.style.transform = 'translate(' + (ev.clientX) + 'px,' + (ev.clientY - lift) + 'px) translate(-50%,-50%)';
-        drag.f = drag.mv ? preview(drag.sh, cellAt(ev.clientX, ev.clientY - lift)) : null;
+        if (!drag || ev.pointerId !== e.pointerId) return; drag.x = ev.clientX; drag.y = ev.clientY;
+        if (!drag.mv && Math.abs(ev.clientX - drag.x0) + Math.abs(ev.clientY - drag.y0) > 6) { drag.mv = true; drag.gh.classList.add('on'); }
+        if (!drag.raf) drag.raf = requestAnimationFrame(paint);
       };
-      var up = function () {
+      var up = function (ev) {
+        if (ev.type !== 'blur' && ev.pointerId !== e.pointerId) return; window.removeEventListener('blur', up);
         window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
-        if (!drag) return; var d = drag; drag = null; d.gh.remove();
-        if (d.mv && d.f) place(d.i, d.f); else clear();
+        if (!drag) return; var d = drag; drag = null; cancelAnimationFrame(d.raf); d.gh.remove();
+        if (ev.type === 'pointerup' && box.isConnected && myRunTurn() && !P.busy && P.v.me.pcs[d.i] === d.sh && d.mv) { var f = preview(d.sh, cellAt(ev.clientX, ev.clientY - d.lift, g.getBoundingClientRect())); if (f) place(d.i, f, true); else clear(); } else clear();
       };
-      move(e); window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+      paint(); window.addEventListener('blur', up); window.addEventListener('pointermove', move, { passive: true }); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
     });
     g.addEventListener('click', function (e) {
-      var c = e.target.closest('[data-i]'); if (!c || !myRunTurn()) return;
+      var c = e.target.closest('[data-i]'); if (!c || !myRunTurn() || P.busy) return;
       var i = P.bb.sel, sh = P.v.me.pcs[i]; if (sh == null) return toast('Сначала выбери фигуру снизу');
       var n = +c.dataset.i; place(i, fitAt(P.v.me.bd, sh, n % 8, (n / 8) | 0));
     });
@@ -447,9 +563,10 @@
     if (!w.querySelector('.rvw43')) {
       w.querySelector('#pvso').innerHTML = '<div class="rvp43 op"><span class="face43">' + E(o.av) + '</span><small class="rvs43"></small></div>';
       w.querySelector('#pvsm').innerHTML = '<div class="rvp43 me"><span class="face43">' + E(me.avatar || '\uD83D\uDE0E') + '</span><small class="rvs43"></small></div>';
+      var stg = document.createElement('div'); stg.className = 'rvst45'; stg.innerHTML = '<div class="rvaim45 me"></div><div class="rvaim45 op"></div>';
       var g = document.createElement('div'); g.className = 'rvw43'; g.innerHTML = '<div class="rvgun44">' + (V.revolverSvg ? V.revolverSvg('pv') : '\uD83D\uDD2B') + '</div><div class="rvdrum43">' + (V.drumSvg ? V.drumSvg('pvd') : '') + '</div><div class="rvbang43">БАХ!</div><div class="rvclick43">щёлк</div>';
-      mid.after(g);
-      var info = document.createElement('div'); info.className = 'rvinfo44'; info.id = 'rvinfo'; g.after(info);
+      stg.appendChild(g); mid.after(stg);
+      var info = document.createElement('div'); info.className = 'rvinfo44'; info.id = 'rvinfo'; stg.after(info);
     }
     var gun = w.querySelector('.rvw43'), my = R.turn === 'me' && v.status === 'active';
     var sp = R.spent == null ? R.pos : R.spent, base = R.pos - sp, left = 6 - sp;
@@ -459,28 +576,32 @@
       gun.classList.toggle('aim-me', VV.turn === 'me'); gun.classList.toggle('aim-op', VV.turn !== 'me');
       if (V.drumSet) V.drumSet(w.querySelector('.rvdrum43'), { spentList: Array.from({ length: spp }, function (_, k) { return (b0 + k) % 6; }), bullet: VV.bullet, at: VV.pos % 6 });
       var inf = document.getElementById('rvinfo'), lf = 6 - spp;
-      if (inf) inf.innerHTML = P.v.status === 'active' ? '<b>' + (VV.turn === 'me' ? 'Твоя очередь' : 'Очередь: ' + E(o.n)) + '</b><span>Камора ' + (spp + 1) + ' из 6 · шанс выстрела <b>1 из ' + lf + '</b></span><i class="rvbar44">' + Array.from({ length: 6 }, function (_, k) { return '<u class="' + (k < spp ? 'sp' : k === spp ? 'now' : '') + '"></u>'; }).join('') + '</i>' : '';
+      w.classList.toggle('rvme45', VV.turn === 'me' && P.v.status === 'active'); w.classList.toggle('rvop45', VV.turn !== 'me' && P.v.status === 'active');
+      if (inf) inf.innerHTML = P.v.status === 'active' ? '<b>' + (VV.turn === 'me' ? '\uD83D\uDC49 Твоя очередь' : 'Очередь: ' + E(o.n)) + '</b><span>Камора ' + (spp + 1) + ' из 6 · шанс выстрела <b>1 из ' + lf + '</b></span><i class="rvbar44">' + Array.from({ length: 6 }, function (_, k) { return '<u class="' + (k < spp ? 'sp' : k === spp ? 'now' : '') + '"></u>'; }).join('') + '</i>' : '';
     };
     if (prev && news > 0) {
       // сначала револьвер смотрит на того, кто стреляет, напряжение, потом выстрел или щелчок, затем передаём ход
       gun.classList.toggle('aim-me', sh.who === 'me'); gun.classList.toggle('aim-op', sh.who !== 'me');
-      var tgt = w.querySelector(sh.who === 'me' ? '#pvme' : '#pvop'); w.classList.add('tense44'); holdFor(2600);
+      var tgt = w.querySelector(sh.who === 'me' ? '#pvme' : '#pvop'); w.classList.add('tense44'); holdFor(3600); tgt && tgt.classList.add('aimed45');
+      var face = tgt && tgt.querySelector('.face43'); if (face) face.classList.add('sweat45');
       var inf = document.getElementById('rvinfo'); if (inf) inf.innerHTML = '<b>' + (sh.who === 'me' ? 'Ты нажимаешь на курок…' : E(o.n) + ' нажимает на курок…') + '</b>' + (sh.spin ? '<span>барабан раскручен</span>' : '');
       if (sh.spin && sh.who !== 'me' && V.drumSpin) V.drumSpin(w.querySelector('.rvdrum43'));
       setTimeout(function () {
-        if (!P) return; w.classList.remove('tense44');
+        if (!P) return; w.classList.remove('tense44'); if (face) face.classList.remove('sweat45');
         (V.shotFx ? V.shotFx(gun, sh.fired, tgt, sh.spin) : Promise.resolve()).then(function () {
           if (!P) return; var s2 = tgt && tgt.querySelector('.rvs43');
+          if (face) { face.classList.add(sh.fired ? 'dead45' : 'phew45'); setTimeout(function () { face.classList.remove('phew45'); }, 1400); }
+          if (tgt) setTimeout(function () { tgt.classList.remove('aimed45'); }, 900);
           if (s2) { s2.innerHTML = sh.fired ? '<b class="no">\uD83D\uDCA5 выстрел</b>' : '<b class="ok">щёлк — пусто</b>'; anim(s2, [{ transform: 'scale(1.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 360 }); }
           if (sh.who === 'me' || sh.fired) V.buzz(sh.fired ? 'err' : 'medium');
           setTimeout(paint, sh.fired ? 0 : 900);
         });
-      }, 750);
+      }, 1400);
     } else paint();
     var ac = w.querySelector('#pvac'), sig = [R.turn, R.pos, v.status, R.spun.me].join(':');
     if (ac.dataset.sig === sig) return; ac.dataset.sig = sig;
     if (v.status !== 'active') { ac.innerHTML = ''; return; }
-    var delay = prev && news > 0 ? 2400 : 0;
+    var delay = prev && news > 0 ? 3300 : 0;
     var fill = function () {
       if (!P || ac.dataset.sig !== sig) return;
       if (!my) { ac.innerHTML = '<div class="wait43">' + E(o.n) + ' держит револьвер… осталось камор: ' + left + '</div>'; return; }

@@ -1,0 +1,8 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+// Execute the real solo round handler, with a minimal DOM, instant reduced motion and a delayed HTTP reply.
+test('Клиент Плинко: двойное нажатие, один запрос, один итоговый звук, нужный карман и возврат управления',async()=>{
+ const node=()=>({disabled:false,dataset:{},attrs:{},classList:{add(k){this[k]=true},remove(k){delete this[k]}},setAttribute(k,v){this.attrs[k]=v},addEventListener(){},closest(){return null}}), nodes=new Map();const q=s=>{if(!nodes.has(s))nodes.set(s,node());return nodes.get(s)};
+ const card=node(),modes=['low','mid','high'].map(v=>({...node(),dataset:{risk:v}}));card.isConnected=true;card.querySelector=q;card.querySelectorAll=s=>s==='[data-risk]'?modes:[q('.amt'),q('#go'),...modes];card.closest=()=>null;q('.amt').value='100';q('.band48').querySelector=q;
+ const played=[],locks=[];let resolve,calls=0;Object.assign(globalThis,{window:{V43:{S45:{calm:()=>true}},RS:{set:(_,b)=>locks.push(b)}},document:{hidden:false,querySelector:()=>({querySelector:()=>card})},G:{plinko:{}},cfg:{edge:3,minBet:10,maxBet:10000},me:{balance:200},api:async()=>{calls++;return new Promise(r=>resolve=r)},betBox:()=>'',snd:k=>played.push(k),play:fn=>fn()});
+ await import('../src/js/v48.mjs');G.plinko.r();const go=q('#go'),first=go.onclick();await go.onclick();assert.equal(calls,1);assert.ok(go.disabled&&modes.every(m=>m.disabled));resolve({bet:100,win:16,mult:.16,slot:6,path:[1,0,1,0,1,0,1,0,1,0,1,0]});await first;assert.ok(q('[data-bin="6"]').classList.land48);assert.equal(q('[data-ball]').attrs.cx,210);assert.deepEqual(played,['lose']);assert.deepEqual(locks,[true,false]);assert.equal(go.disabled,false);assert.match(q('span').textContent,/итог -84/);
+});

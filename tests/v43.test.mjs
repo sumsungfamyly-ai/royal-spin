@@ -1,7 +1,7 @@
 // node --test tests/v43.test.mjs — рефералы, вызовы со встречной ставкой, дуэли «экран пополам», шахматы онлайн, револьвер
 import test from 'node:test'; import assert from 'node:assert/strict'; import crypto from 'node:crypto'; import { spawn } from 'node:child_process'; import { once } from 'node:events';
 import { allMoves } from '../lib/chess.js';
-const port = 19743; let proc;
+const port = 20386; let proc;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const call = async (id, action, data = {}, ref = '') => {
   const p = new URLSearchParams({ auth_date: String(Math.floor(Date.now() / 1000)), user: JSON.stringify({ id, first_name: 'U' + id }) }); if (ref) p.set('start_param', 'ref_' + ref);
@@ -9,7 +9,7 @@ const call = async (id, action, data = {}, ref = '') => {
   p.set('hash', crypto.createHmac('sha256', key).update([...p].map(([k, v]) => k + '=' + v).sort().join('\n')).digest('hex'));
   for (let i = 0; i < 5; i++) { const r = await (await fetch(`http://localhost:${port}/api/game`, { method: 'POST', body: JSON.stringify({ action, initData: p.toString(), ...data }) })).json(); if (r.error && /секунду|занят/.test(r.error)) { await sleep(300); continue; } return r; }
 };
-test.before(async () => { proc = spawn(process.execPath, ['dev/server.mjs'], { cwd: new URL('../', import.meta.url), env: { ...process.env, PORT: String(port), MM_WAIT_MS: '1500', BOT_USERNAME: 'RoyalSpinTestBot' }, stdio: ['ignore', 'pipe', 'inherit'] }); await once(proc.stdout, 'data'); });
+test.before(async () => { proc = spawn(process.execPath, ['--require', './tests/clock.cjs', 'dev/server.mjs'], { cwd: new URL('../', import.meta.url), env: { ...process.env, PORT: String(port), MM_WAIT_MS: '6500', BOT_USERNAME: 'RoyalSpinTestBot' }, stdio: ['ignore', 'pipe', 'inherit'] }); await once(proc.stdout, 'data'); });
 test.after(() => proc.kill());
 
 test('Реферальная ссылка: имя бота есть, приглашённый виден в списке', async () => {

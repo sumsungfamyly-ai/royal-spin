@@ -25,7 +25,7 @@
             [0, 1, 2].map(function (i) { return '<div class="slr44" data-r="' + i + '"><div class="sls44">' + cell(rs()) + cell(cur[i]) + cell(rs()) + '</div></div>'; }).join('') +
             '<div class="slbig44" id="slbig"></div>' +
           '</div>' +
-          '<div class="slled44"><div><small>СТАВКА</small><b id="slbt">0</b></div><div><small>ВЫИГРЫШ</small><b id="slwn">0</b></div></div>' +
+          '<div class="slled44"><div><small>СТАВКА</small><b id="slbt">0</b></div><div><small>ВЫПЛАТА</small><b id="slwn">0</b></div></div>' +
           '<div class="slb44 b">' + bulbs(15) + '</div>' +
           '<div class="sllev44" id="sllev" aria-hidden="true"><i></i><b></b></div>' +
         '</div>' +
@@ -33,7 +33,7 @@
         '<button class="go slgo44" id="go">\uD83C\uDFB0 КРУТИТЬ</button>' +
         '<div class="msg" id="m"></div></div>' +
         '<div class="card slpay44"><h3>Таблица выплат</h3>' +
-          syms.slice().reverse().map(function (x, i) { var st = sticker(x.s); return '<div class="slpr44" style="--h:' + (i * 62) + '"><span class="ics">' + st + st + st + '</span><b>x' + x.m + '</b><span class="ics two">' + st + st + '</span><em>x' + (x.p || 0) + '</em></div>'; }).join('') +
+          syms.slice().reverse().map(function (x, i) { var st = () => sticker(x.s); return '<div class="slpr44" style="--h:' + (i * 62) + '"><span class="ics">' + st() + st() + st() + '</span><b>x' + x.m + '</b><span class="ics two">' + st() + st() + '</span><em>x' + (x.p || 0) + '</em></div>'; }).join('') +
           '<small>Три одинаковых на линии — большая выплата, два одинаковых — малая.</small></div>';
       var win = $('#slw'), big = $('#slbig'), lev = $('#sllev'), go = $('#go'), mach = $('#slm');
       var ch = function () { var c = win.querySelector('.sm44c'); return c ? c.getBoundingClientRect().height || 84 : 84; };
@@ -68,30 +68,30 @@
               var dist = (n + 3) * H;
               strip.style.transition = 'transform ' + D[i] + 'ms cubic-bezier(.12,.78,.18,1.06)';
               strip.style.transform = 'translate3d(0,-' + dist + 'px,0)';
-              if (i === 2 && tease && !calm()) setTimeout(function () { reel.classList.add('tease'); sndp('tick'); }, D[1]);
+              if (i === 2 && tease && !calm()) setTimeout(function () { if(mach.isConnected && !mach.closest('[hidden]')){reel.classList.add('tease');sndp('tick');} }, D[1]);
               waits.push(Z(D[i]).then(function () {
-                strip.classList.remove('blur44'); reel.classList.remove('tease'); reel.classList.add('stop'); sndp('reel'); buzz('light');
+                if(!mach.isConnected || mach.closest('[hidden]'))return;strip.classList.remove('blur44'); reel.classList.remove('tease'); reel.classList.add('stop'); sndp('reel'); buzz('light');
                 setTimeout(function () { reel.classList.remove('stop'); }, 300);
                 strip.style.transition = 'none'; strip.innerHTML = arr.slice(-3).map(cell).join(''); strip.style.transform = 'translate3d(0,0,0)';
               }));
             });
             await Promise.all(waits); cur = r.reels.slice(); mach.classList.remove('spin44');
-            await Z(160);
+            await Z(160);if(!mach.isConnected || mach.closest('[hidden]'))return;
             (r.hit || []).forEach(function (idx) { if (reels[idx]) reels[idx].classList.add('hit'); });
             var net = r.win - b;
             if (r.kind === 'triple') {
               var jack = r.reels[0] === SY[SY.length - 1];
               mach.classList.add('win44', jack ? 'jack44' : 'x'); big.className = 'slbig44 on ' + (jack ? 'jack' : 'tri'); big.innerHTML = '<b>' + (jack ? 'ДЖЕКПОТ!' : 'ТРИ В РЯД!') + '</b><small>+' + fm(r.win) + ' \uD83E\uDE99</small>';
-              burst(jack ? 46 : 28); sndp('win'); buzz('ok'); try { boom(); } catch (e) {}
+              if(net>0)burst(jack ? 46 : 28);
             } else if (r.kind === 'pair' && r.win > 0) {
               mach.classList.add('pair44'); big.className = 'slbig44 on pair'; big.innerHTML = '<b>ПАРА</b><small>+' + fm(r.win) + ' \uD83E\uDE99</small>';
-              if (net > 0) burst(12); sndp('win');
+              if (net > 0) burst(12);
             }
             countUp($('#slwn'), r.win, r.win ? 900 : 1);
             res('#m', r.win, b);
             if (r.kind === 'pair') $('#m').textContent = 'Пара! ' + $('#m').textContent;
             setTimeout(function () { big.classList.remove('on'); }, 2600);
-          } finally { busy = false; go.disabled = false; mach.classList.remove('spin44'); }
+          } finally { busy = false; go.disabled = false; mach.classList.remove('spin44'); win.querySelectorAll('.blur44').forEach(function (x) { x.classList.remove('blur44'); }); }
         });
       };
     };

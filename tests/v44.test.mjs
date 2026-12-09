@@ -1,7 +1,8 @@
 // node --test tests/v44.test.mjs — любая ставка, дуэли с ботом по очереди (жребий), число мин, Блок Бласт у каждого на своём поле
 import test from 'node:test'; import assert from 'node:assert/strict'; import crypto from 'node:crypto'; import { spawn } from 'node:child_process'; import { once } from 'node:events';
+import { pvNew, pvView } from '../lib/pv.js';
 import { BBS } from '../lib/board.js';
-const port = 19744; let proc;
+const port = 20388; let proc;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const call = async (id, action, data = {}, ref = '') => {
   const p = new URLSearchParams({ auth_date: String(Math.floor(Date.now() / 1000)), user: JSON.stringify({ id, first_name: 'U' + id }) }); if (ref) p.set('start_param', 'ref_' + ref);
@@ -13,7 +14,7 @@ const fits = (bd, s, x, y) => BBS[s].every(([r, c]) => { const R = y + r, C = x 
 const anyMove = st => { for (let i = 0; i < 3; i++) { const s = st.pcs[i]; if (s == null) continue; for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) if (fits(st.bd, s, x, y)) return { i, x, y }; } return null; };
 const startBot = async (uid, game, bet, opt) => { const r = await call(uid, 'of_bot', { game, bet, opt }); assert(r.offer, JSON.stringify(r)); assert.equal(r.offer.status, 'started'); assert.equal(r.offer.start.kind, 'pv'); return r.offer.start.id; };
 
-test.before(async () => { proc = spawn(process.execPath, ['dev/server.mjs'], { cwd: new URL('../', import.meta.url), env: { ...process.env, PORT: String(port), MM_WAIT_MS: '1500', BOT_USERNAME: 'RoyalSpinTestBot' }, stdio: ['ignore', 'pipe', 'inherit'] }); await once(proc.stdout, 'data'); });
+test.before(async () => { proc = spawn(process.execPath, ['--require', './tests/clock.cjs', 'dev/server.mjs'], { cwd: new URL('../', import.meta.url), env: { ...process.env, PORT: String(port), MM_WAIT_MS: '6500', BOT_USERNAME: 'RoyalSpinTestBot' }, stdio: ['ignore', 'pipe', 'inherit'] }); await once(proc.stdout, 'data'); });
 test.after(() => proc.kill());
 
 test('Любая ставка: больше прежнего потолка 1000, предел — баланс', async () => {
@@ -77,13 +78,15 @@ test('Блок Бласт с другом: оба играют одноврем�
 });
 
 test('Русская рулетка с ботом: первый ход по жребию', async () => {
-  const uid = 450; await call(uid, 'me'); const seen = new Set();
-  for (let k = 0; k < 6 && seen.size < 2; k++) {
-    const id = await startBot(uid, 'sector', 10); let v = (await call(uid, 'pv_state', { id })).pv; seen.add(v.first);
-    assert.equal(v.rv.turn, v.first);
-    await call(uid, 'pv_resign', { id });
-  }
-  assert.equal(seen.size, 2);
+  const uid=450;await call(uid,'me');const id=await startBot(uid,'sector',10);
+  const v=(await call(uid,'pv_state',{id})).pv;assert.equal(v.rv.turn,v.first);await call(uid,'pv_resign',{id});
+  // Check both draws deliberately; six independent draws are not obliged to differ.
+  const orig=crypto.randomInt;try{const seen=new Set();for(const bit of [0,1]){
+    crypto.randomInt=n=>n===2?bit:orig(n);
+    const m=pvNew('fixture','sector','450','bot',10,1000),view=pvView(m,'a',1000);
+    assert.equal(view.rv.turn,view.first);seen.add(view.first);
+  }assert.equal(seen.size,2);}finally{crypto.randomInt=orig;}
+
 });
 
 test('Краш с ботом остаётся одновременным (общая ракета)', async () => {
