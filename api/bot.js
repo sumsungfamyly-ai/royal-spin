@@ -14,9 +14,14 @@ export default async function handler(req, res) {
   if (m?.text?.startsWith('/start')) {
     const S = await getSettings();
     const rf = (m.text.split(' ')[1] || '').match(/^ref_(\d+)$/);
-    if (rf && String(m.from.id) !== rf[1] && !(await get('user:' + m.from.id))) await refFirst(m.from.id, rf[1]);
+    let text = S.welcome;
+    if (rf && String(m.from.id) !== rf[1] && !(await get('user:' + m.from.id))) {
+      await refFirst(m.from.id, rf[1]);
+      const R = await get('user:' + rf[1]);
+      text += `\n\n🎁 Тебя пригласил ${R ? (R.nick || R.name) : 'друг'}. Открой приложение кнопкой ниже — вы оба сразу получите по ${S.refBonus} фишек.`;
+    }
     await tg('sendMessage', {
-      chat_id: m.chat.id, text: S.welcome,
+      chat_id: m.chat.id, text,
       reply_markup: { inline_keyboard: [[{ text: '🎰 Открыть приложение', web_app: { url: base } }]] },
     });
   }
