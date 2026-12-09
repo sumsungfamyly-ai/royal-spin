@@ -90,67 +90,107 @@
   G.sector.r = function () {
     var k = 1, busy = false, edge = (cfg.edge == null ? 3 : cfg.edge);
     var mult = function (n) { return Math.floor(6 / (6 - n) * (1 - edge / 100) * 100) / 100; };
+    var STEPS = ['Заряжаем', 'Крутим барабан', 'Взводим курок', 'Выстрел'];
     var root = $('#gbody');
-    root.innerHTML = '<div class="card rr43"><div class="rrstage43"><div class="rrspot43"></div>' + V.revolverSvg('solo') + '<div class="rrdrum43">' + V.drumSvg('solo') + '</div><div class="rvbang43">БАХ!</div><div class="rvclick43">щёлк</div><div class="rrheart43"></div></div>' +
-      '<div class="rrsel43" id="rrk">' + [1, 2, 3, 4, 5].map(function (n) { return '<button data-k="' + n + '"' + (n === 1 ? ' class="on"' : '') + '><b>' + '•'.repeat(n) + '</b><span>' + n + ' патр.</span><small>x' + mult(n) + ' · ' + Math.round((6 - n) / 6 * 100) + '%</small></button>'; }).join('') + '</div>' +
-      '<div class="rrinfo43" id="rri"></div>' + betBox() + '<button class="go" id="go">🔫 Зарядить и нажать на курок</button><div class="msg" id="m" aria-live="polite"></div></div>';
-    var wrap = root.querySelector('.rrstage43'), drum = root.querySelector('.rrdrum43');
-    var info = function () { root.querySelector('#rri').innerHTML = 'Патронов: <b>' + k + '</b> из 6 · выжить: <b>' + Math.round((6 - k) / 6 * 100) + '%</b> · выплата <b>x' + mult(k) + '</b>'; };
-    V.drumSet(drum, { loaded: [], at: 0 }); info();
-    root.querySelectorAll('#rrk button').forEach(function (b) { b.onclick = function () { if (busy) return; k = +b.dataset.k; root.querySelectorAll('#rrk button').forEach(function (x) { x.classList.toggle('on', x === b); }); info(); buzz(); }; });
+    root.innerHTML = '<div class="card rr43"><div class="rrstage43"><div class="rrspot43"></div>' +
+      '<ol class="rrsteps44">' + STEPS.map(function (t, i) { return '<li data-s="' + i + '"><i>' + (i + 1) + '</i>' + t + '</li>'; }).join('') + '</ol>' +
+      '<div class="rrgun44">' + V.revolverSvg('solo') + '</div><div class="rrdrum43"><div class="rrmark44">▼</div>' + V.drumSvg('solo') + '</div>' +
+      '<div class="rrcount44" id="rrc"></div><div class="rvbang43">БАХ!</div><div class="rvclick43">щёлк</div><div class="rrheart43"></div>' +
+      '<div class="rrres44" id="rrres"></div></div>' +
+      '<div class="rrodds44" id="rro"></div>' +
+      '<div class="rrsel43" id="rrk">' + [1, 2, 3, 4, 5].map(function (n) { return '<button data-k="' + n + '"' + (n === 1 ? ' class="on"' : '') + '><b>' + '•'.repeat(n) + '</b><span>' + n + ' патр.</span><small>x' + mult(n) + '</small></button>'; }).join('') + '</div>' +
+      '<div class="rrinfo43" id="rri"></div>' + betBox() + '<button class="go" id="go">\uD83D\uDD2B Зарядить и нажать на курок</button><div class="msg" id="m" aria-live="polite"></div></div>';
+    var wrap = root.querySelector('.rrstage43'), drum = root.querySelector('.rrdrum43'), cnt = root.querySelector('#rrc'), resB = root.querySelector('#rrres');
+    var step = function (i) { root.querySelectorAll('.rrsteps44 li').forEach(function (li) { var n = +li.dataset.s; li.className = n < i ? 'done' : n === i ? 'on' : ''; }); };
+    var odds = function () {
+      var live = Math.round((6 - k) / 6 * 100);
+      root.querySelector('#rro').innerHTML = '<div class="rrbar44"><i style="width:' + live + '%"></i><b style="width:' + (100 - live) + '%"></b></div><div class="rrlg44"><span class="ok">выжить ' + live + '%</span><span class="no">выстрел ' + (100 - live) + '%</span></div>';
+      root.querySelector('#rri').innerHTML = 'Патронов: <b>' + k + '</b> из 6 · выплата, если выживешь: <b>x' + mult(k) + '</b>';
+    };
+    V.drumSet(drum, { loaded: [], at: 0 }); odds(); step(-1);
+    root.querySelectorAll('#rrk button').forEach(function (b) { b.onclick = function () { if (busy) return; k = +b.dataset.k; root.querySelectorAll('#rrk button').forEach(function (x) { x.classList.toggle('on', x === b); }); odds(); V.drumSet(drum, { loaded: Array.from({ length: k }, function (_, i) { return i; }), at: 0 }); buzz(); }; });
     var go = root.querySelector('#go');
     go.onclick = function () {
       play(async function () {
-        if (busy) return; busy = true; go.disabled = true; var b = bet(); var m = $('#m'); m.className = 'msg'; m.textContent = 'Заряжаем барабан…';
+        if (busy) return; busy = true; go.disabled = true; var b = bet(); var m = $('#m'); m.className = 'msg'; m.textContent = '';
+        resB.className = 'rrres44'; resB.innerHTML = '';
         try { RS.set('rr43', true); } catch (e) {}
         try {
           var v = await api('sector', { bet: b, bullets: k });
           wrap.classList.remove('dead43', 'alive43'); drum.classList.remove('closed43'); V.drumSet(drum, { loaded: [], at: 0 }); drum.querySelector('.rot43').style.transform = 'rotate(0deg)';
-          for (var i = 0; i < v.loaded.length; i++) { await Z(170); V.drumSet(drum, { loaded: v.loaded.slice(0, i + 1), at: 0 }); try { snd('tick'); } catch (e) {} }
-          m.textContent = 'Крутим барабан…'; await Z(250); drum.classList.add('closed43'); await V.drumSpin(drum, v.chamber, 1500);
-          m.textContent = 'Палец на курке…'; wrap.classList.add('tense43'); await Z(calmMs(650));
-          wrap.classList.remove('tense43');
-          await V.shotFx(wrap, v.fired, wrap, false); drum.classList.remove('closed43'); await Z(450);
-          wrap.classList.add(v.fired ? 'dead43' : 'alive43');
-          res('#m', v.win, b); m.prepend(v.fired ? '💥 Выстрел! ' : '😮‍💨 Пусто! ');
+          step(0); drum.classList.add('big44');
+          for (var i = 0; i < v.loaded.length; i++) { await Z(calmMs(260)); V.drumSet(drum, { loaded: v.loaded.slice(0, i + 1), at: 0 }); try { snd('tick'); } catch (e) {} buzz(); }
+          await Z(calmMs(350)); step(1); drum.classList.add('closed43'); try { snd('reel'); } catch (e) {}
+          await V.drumSpin(drum, v.chamber, calmMs(1700)); drum.classList.remove('big44');
+          step(2); wrap.classList.add('tense43', 'aim44'); var ham = wrap.querySelector('.ham43');
+          var cock = ham && ham.animate && !calm() ? ham.animate([{ transform: 'rotate(0)' }, { transform: 'rotate(-26deg)' }], { duration: 380, fill: 'forwards', easing: 'ease-in' }) : null;
+          for (var c = 3; c >= 1; c--) { cnt.textContent = c; cnt.classList.remove('on'); void cnt.offsetWidth; cnt.classList.add('on'); try { snd('tick'); } catch (e) {} await Z(calmMs(560)); }
+          cnt.textContent = ''; wrap.classList.remove('tense43'); step(3);
+          if (cock) cock.cancel(); await V.shotFx(wrap, v.fired, wrap, true); drum.classList.remove('closed43'); await Z(calmMs(500));
+          wrap.classList.remove('aim44'); wrap.classList.add(v.fired ? 'dead43' : 'alive43'); step(4);
+          resB.className = 'rrres44 on ' + (v.fired ? 'lose' : 'win');
+          resB.innerHTML = v.fired ? '<b>\uD83D\uDCA5 Выстрел</b><small>−' + fm(b) + ' \uD83E\uDE99 · патрон был в каморе ' + (v.chamber + 1) + '</small>' : '<b>\uD83D\uDE2E\u200D\uD83D\uDCA8 Пусто — выжил!</b><small>x' + v.mult + ' · +' + fm(v.win - b) + ' \uD83E\uDE99</small>';
+          res('#m', v.win, b);
           hist(v.fired);
         } finally { busy = false; go.disabled = false; try { RS.set('rr43', false); } catch (e) {} }
       });
     };
     var h = []; try { h = JSON.parse(localStorage.getItem('rr43h') || '[]'); } catch (e) {}
     var hb = document.createElement('div'); hb.className = 'hist43'; root.querySelector('.card').appendChild(hb);
-    var paintH = function () { hb.innerHTML = h.length ? '<small>Последние:</small>' + h.map(function (x) { return '<i class="' + (x ? 'l' : 'w') + '">' + (x ? '💥' : '✓') + '</i>'; }).join('') : ''; };
+    var paintH = function () { hb.innerHTML = h.length ? '<small>Последние:</small>' + h.map(function (x) { return '<i class="' + (x ? 'l' : 'w') + '">' + (x ? '\uD83D\uDCA5' : '✓') + '</i>'; }).join('') : ''; };
     function hist(f) { h.unshift(f ? 1 : 0); h = h.slice(0, 12); try { localStorage.setItem('rr43h', JSON.stringify(h)); } catch (e) {} paintH(); }
     paintH();
   };
-  function calmMs(x) { return document.documentElement.classList.contains('lite') ? 150 : x; }
+  function calmMs(x) { return document.documentElement.classList.contains('lite') || matchMedia('(prefers-reduced-motion: reduce)').matches ? Math.min(150, x) : x; }
 
-  /* ===================== МОНЕТКА ===================== */
+  /* ===================== МОНЕТКА «КОРОНА ИЛИ ПИКА» ===================== */
+  // Детальная золотая монета: рифлёный гурт, бусинный ободок, лучи, надпись по кругу, рельефный герб с бликом.
   function face(heads, u) {
-    var t = heads ? 'ROYAL SPIN · ОРЁЛ · ROYAL SPIN · ОРЁЛ · ' : 'ROYAL SPIN · РЕШКА · ROYAL SPIN · РЕШКА · ';
-    var emb = heads ? '<path d="M28 62l-4-26 13 12 13-22 13 22 13-12-4 26z" fill="url(#' + u + 'e)" stroke="#6b4512" stroke-width="1.6" stroke-linejoin="round"/><rect x="28" y="63" width="44" height="7" rx="2" fill="url(#' + u + 'e)" stroke="#6b4512" stroke-width="1.4"/><circle cx="24" cy="35" r="3.4" fill="#fff2bf"/><circle cx="50" cy="24" r="3.4" fill="#fff2bf"/><circle cx="76" cy="35" r="3.4" fill="#fff2bf"/><circle cx="50" cy="52" r="4" fill="#c9302c" stroke="#6b4512"/>'
-      : '<path d="M50 20c10 12 26 20 26 34 0 9-7 14-14 14-5 0-8-2-10-5 1 6 3 10 8 13H40c5-3 7-7 8-13-2 3-5 5-10 5-7 0-14-5-14-14 0-14 16-22 26-34z" fill="url(#' + u + 'e)" stroke="#6b4512" stroke-width="1.6" stroke-linejoin="round"/>';
-    return '<svg viewBox="0 0 100 100"><defs>' +
-      '<radialGradient id="' + u + 'g" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff6cf"/><stop offset=".35" stop-color="#f2cd6b"/><stop offset=".75" stop-color="#c58f2a"/><stop offset="1" stop-color="#8a5a14"/></radialGradient>' +
-      '<linearGradient id="' + u + 'e" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3c2"/><stop offset=".5" stop-color="#e2b04a"/><stop offset="1" stop-color="#9c6a1c"/></linearGradient>' +
-      '<path id="' + u + 'p" d="M50 14a36 36 0 1 1-.1 0"/></defs>' +
-      '<circle cx="50" cy="50" r="49" fill="#7a4f12"/><circle cx="50" cy="50" r="47" fill="url(#' + u + 'g)"/>' +
-      '<circle cx="50" cy="50" r="45.5" fill="none" stroke="#8a5a14" stroke-width="3" stroke-dasharray="1.4 1.4"/>' +
-      '<circle cx="50" cy="50" r="40" fill="none" stroke="#a87526" stroke-width="1.2"/><circle cx="50" cy="50" r="31" fill="none" stroke="#a87526" stroke-width="1"/>' +
-      '<text font-size="7.2" font-weight="800" letter-spacing="1.2" fill="#7b4f12" font-family="Georgia,serif"><textPath href="#' + u + 'p">' + t + '</textPath></text>' +
-      '<g transform="translate(0,1.5)" opacity=".35">' + emb.replace(/url\(#[^)]+\)/g, '#5a3a0c') + '</g>' + emb + '</svg>';
+    var t = heads ? '★ КОРОНА ★ ROYAL SPIN ★ КОРОНА ★ ROYAL SPIN ' : '★ ПИКА ★ ROYAL SPIN ★ ПИКА ★ ROYAL SPIN ';
+    var g1 = heads ? ['#fff7d6', '#f6d272', '#d29a2e', '#7c4f0e'] : ['#f3f6fa', '#cfd6df', '#8d97a3', '#3f4751'];
+    var ink = heads ? '#6b4512' : '#2f3640', mid = heads ? '#a87526' : '#6c7682';
+    var reed = '', beads = '', rays = '';
+    for (var i = 0; i < 90; i++) reed += '<line x1="50" y1="1.2" x2="50" y2="4.4" transform="rotate(' + i * 4 + ' 50 50)"/>';
+    for (var j = 0; j < 48; j++) { var a = j * 7.5 * Math.PI / 180; beads += '<circle cx="' + (50 + 39.5 * Math.sin(a)).toFixed(2) + '" cy="' + (50 - 39.5 * Math.cos(a)).toFixed(2) + '" r="1.05"/>'; }
+    for (var k = 0; k < 24; k++) rays += '<path d="M50 50L48.6 13h2.8z" transform="rotate(' + k * 15 + ' 50 50)"/>';
+    var emb = heads
+      ? '<path d="M27 61l-5-25 12 10 7-17 9 13 9-13 7 17 12-10-5 25z" fill="url(#' + u + 'e)" stroke="' + ink + '" stroke-width="1.5" stroke-linejoin="round"/>' +
+        '<rect x="27" y="61" width="46" height="8" rx="2" fill="url(#' + u + 'e)" stroke="' + ink + '" stroke-width="1.4"/>' +
+        '<path d="M30 65h40" stroke="' + ink + '" stroke-width=".8" stroke-dasharray="2 2"/>' +
+        '<circle cx="22" cy="35" r="3.3" fill="#fff4c4" stroke="' + ink + '" stroke-width=".9"/><circle cx="41" cy="28.5" r="3" fill="#fff4c4" stroke="' + ink + '" stroke-width=".9"/><circle cx="50" cy="22" r="3.6" fill="#fff4c4" stroke="' + ink + '" stroke-width=".9"/><circle cx="59" cy="28.5" r="3" fill="#fff4c4" stroke="' + ink + '" stroke-width=".9"/><circle cx="78" cy="35" r="3.3" fill="#fff4c4" stroke="' + ink + '" stroke-width=".9"/>' +
+        '<circle cx="50" cy="52" r="4.4" fill="#d3263a" stroke="' + ink + '" stroke-width="1"/><circle cx="48.7" cy="50.6" r="1.4" fill="#ffb3bd"/>' +
+        '<circle cx="36" cy="55" r="2.6" fill="#2a8ad8" stroke="' + ink + '" stroke-width=".8"/><circle cx="64" cy="55" r="2.6" fill="#22a36b" stroke="' + ink + '" stroke-width=".8"/>'
+      : '<path d="M50 18c9 12 25 20 25 34 0 9-7 14-14 14-5 0-8-2-10-5 1 7 4 11 9 14H40c5-3 8-7 9-14-2 3-5 5-10 5-7 0-14-5-14-14 0-14 16-22 25-34z" fill="url(#' + u + 'e)" stroke="' + ink + '" stroke-width="1.6" stroke-linejoin="round"/>' +
+        '<path d="M41 40c3-5 6-8 9-12" stroke="#fff" stroke-width="2.4" stroke-linecap="round" opacity=".7" fill="none"/>' +
+        '<path d="M30 80h40" stroke="' + ink + '" stroke-width="1.2"/><circle cx="50" cy="51" r="2.4" fill="' + ink + '" opacity=".35"/>';
+    return '<svg viewBox="0 0 100 100" class="cfsvg44"><defs>' +
+      '<radialGradient id="' + u + 'g" cx=".35" cy=".3" r=".85"><stop offset="0" stop-color="' + g1[0] + '"/><stop offset=".38" stop-color="' + g1[1] + '"/><stop offset=".78" stop-color="' + g1[2] + '"/><stop offset="1" stop-color="' + g1[3] + '"/></radialGradient>' +
+      '<linearGradient id="' + u + 'e" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fffbe8"/><stop offset=".45" stop-color="' + g1[1] + '"/><stop offset="1" stop-color="' + g1[2] + '"/></linearGradient>' +
+      '<radialGradient id="' + u + 'r" cx=".5" cy=".5" r=".5"><stop offset=".55" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".35"/></radialGradient>' +
+      '<path id="' + u + 'p" d="M50 15.5a34.5 34.5 0 1 1-.1 0"/></defs>' +
+      '<circle cx="50" cy="50" r="49.5" fill="' + g1[3] + '"/><circle cx="50" cy="50" r="48" fill="url(#' + u + 'g)"/>' +
+      '<g stroke="' + ink + '" stroke-width=".9" opacity=".55">' + reed + '</g>' +
+      '<circle cx="50" cy="50" r="44.2" fill="url(#' + u + 'g)" stroke="' + mid + '" stroke-width="1.4"/>' +
+      '<g fill="' + ink + '" opacity=".55">' + beads + '</g>' +
+      '<circle cx="50" cy="50" r="31" fill="url(#' + u + 'g)" stroke="' + mid + '" stroke-width="1.1"/>' +
+      '<g fill="#fff" opacity=".12">' + rays + '</g>' +
+      '<text font-size="6.2" font-weight="800" letter-spacing=".9" fill="' + ink + '" font-family="Georgia,serif"><textPath href="#' + u + 'p">' + t + '</textPath></text>' +
+      '<g transform="translate(.8,1.8)" opacity=".38">' + emb.replace(/url\(#[^)]+\)/g, ink).replace(/fill="#(fff4c4|d3263a|2a8ad8|22a36b|ffb3bd|fff)"/g, 'fill="' + ink + '"') + '</g>' + emb +
+      '<circle cx="50" cy="50" r="48" fill="url(#' + u + 'r)"/><ellipse cx="34" cy="24" rx="20" ry="9" fill="#fff" opacity=".18" transform="rotate(-28 34 24)"/></svg>';
   }
+  V.coinFace = face;
+  G.flip.t = 'Корона или Пика'; G.flip.d = 'монетка · x2';
   G.flip.r = function () {
     var side = 'heads', ang = 0, root = $('#gbody'), h = [];
     try { h = JSON.parse(localStorage.getItem('cf43h') || '[]'); } catch (e) {}
-    var edge = Array.from({ length: 14 }, function (_, i) { return '<i style="transform:translateZ(' + (i - 6.5) * 0.62 + 'px)"></i>'; }).join('');
+    var edge = Array.from({ length: 20 }, function (_, i) { return '<i style="transform:translateZ(' + (i - 9.5) * 0.5 + 'px)"></i>'; }).join('');
     root.innerHTML = '<div class="card cf43"><div class="cfstage43"><div class="cfglow43"></div><div class="cfshadow43"></div><div class="cflift43"><div class="cfcoin43">' + edge +
       '<div class="cfface43 h">' + face(true, 'cfh') + '</div><div class="cfface43 t">' + face(false, 'cft') + '</div></div></div><div class="cfres43" id="cfr"></div></div>' +
-      '<div class="cfpick43" id="cfp"><button data-s="heads" class="on"><span class="mini43">' + face(true, 'cmh') + '</span>Орёл</button><button data-s="tails"><span class="mini43">' + face(false, 'cmt') + '</span>Решка</button></div>' +
-      '<div class="cfinfo43">Угадал сторону — выплата <b>x2</b></div>' + betBox() + '<button class="go" id="go">🪙 Подбросить</button><div class="msg" id="m" aria-live="polite"></div><div class="hist43" id="cfhist"></div></div>';
+      '<div class="cfpick43" id="cfp"><button data-s="heads" class="on"><span class="mini43">' + face(true, 'cmh') + '</span>Корона</button><button data-s="tails"><span class="mini43">' + face(false, 'cmt') + '</span>Пика</button></div>' +
+      '<div class="cfinfo43">Выбери сторону: <b>Корона</b> или <b>Пика</b>. Угадал — выплата <b>x2</b></div>' + betBox() + '<button class="go" id="go">🪙 Подбросить</button><div class="msg" id="m" aria-live="polite"></div><div class="hist43" id="cfhist"></div></div>';
     var coin = root.querySelector('.cfcoin43'), lift = root.querySelector('.cflift43'), shadow = root.querySelector('.cfshadow43'), glow = root.querySelector('.cfglow43'), go = root.querySelector('#go'), rs = root.querySelector('#cfr');
     root.querySelectorAll('#cfp button').forEach(function (b) { b.onclick = function () { side = b.dataset.s; root.querySelectorAll('#cfp button').forEach(function (x) { x.classList.toggle('on', x === b); }); buzz(); anim(coin, [{ transform: 'rotateX(' + ang + 'deg) rotateY(0)' }, { transform: 'rotateX(' + ang + 'deg) rotateY(25deg)' }, { transform: 'rotateX(' + ang + 'deg) rotateY(0)' }], { duration: 380 }); }; });
-    var paintH = function () { root.querySelector('#cfhist').innerHTML = h.length ? '<small>Последние:</small>' + h.map(function (x) { return '<i class="' + x + '">' + (x === 'heads' ? '♛' : '♠') + '</i>'; }).join('') : ''; };
+    var paintH = function () { root.querySelector('#cfhist').innerHTML = h.length ? '<small>Последние:</small>' + h.map(function (x) { return '<i class="' + x + '" title="' + (x === 'heads' ? 'Корона' : 'Пика') + '">' + (x === 'heads' ? '♛' : '♠') + '</i>'; }).join('') : ''; };
     paintH();
     go.onclick = function () {
       play(async function () {
@@ -169,7 +209,7 @@
           ]);
           ang = end % 360; coin.style.transform = 'rotateX(' + ang + 'deg)';
           var won = v.win > 0; glow.className = 'cfglow43 ' + (won ? 'win' : 'lose'); setTimeout(function () { glow.className = 'cfglow43'; }, 1600);
-          rs.className = 'cfres43 on ' + (won ? 'win' : 'lose'); rs.textContent = v.result === 'heads' ? 'ОРЁЛ' : 'РЕШКА';
+          rs.className = 'cfres43 on ' + (won ? 'win' : 'lose'); rs.textContent = v.result === 'heads' ? '♛ КОРОНА' : '♠ ПИКА';
           coin.classList.add('shine43'); setTimeout(function () { coin.classList.remove('shine43'); }, 900);
           res('#m', v.win, stake); try { snd('tick'); } catch (e) {}
           h.unshift(v.result); h = h.slice(0, 14); try { localStorage.setItem('cf43h', JSON.stringify(h)); } catch (e) {} paintH();

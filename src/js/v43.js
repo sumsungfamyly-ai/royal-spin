@@ -18,9 +18,9 @@
 
   /* ===================== названия игр ===================== */
   var GN = { slots: ['Слоты', '🎰'], dice: ['Кости', '🎲'], roulette: ['Рулетка', '🎡'], wheel: ['Колесо', '🎁'], plinko: ['Плинко', '🔮'], card: ['Старшая карта', '🎴'], flip: ['Монетка', '🪙'], rps: ['Камень-ножницы-бумага', '✊'], upgrader: ['Апгрейдер', '⬆️'],
-    mines: ['Мины', '💣'], hilo: ['Хай-Лоу', '🔺'], chicken: ['Курица', '🐔'], blackjack: ['Блэкджек', '🃏'], crash: ['Краш', '🚀'], sector: ['Русская рулетка', '🔫'],
+    mines: ['Мины', '💣'], blockblast: ['Блок Бласт', '\uD83E\uDDE9'], hilo: ['Хай-Лоу', '🔺'], chicken: ['Курица', '🐔'], blackjack: ['Блэкджек', '🃏'], crash: ['Краш', '🚀'], sector: ['Русская рулетка', '🔫'],
     checkers: ['Шашки', '⛀'], connect4: ['Четыре в ряд', '🔴'], chess: ['Шахматы', '♞'], durak: ['Дурак', '🃏'], coblast: ['Блок Бласт вдвоём', '🧩'], comines: ['Мины вдвоём', '💥'] };
-  var PVG = ['slots', 'dice', 'roulette', 'wheel', 'plinko', 'card', 'flip', 'rps', 'upgrader', 'mines', 'hilo', 'chicken', 'blackjack', 'crash', 'sector'];
+  var PVG = ['slots', 'dice', 'roulette', 'wheel', 'plinko', 'card', 'flip', 'rps', 'upgrader', 'mines', 'hilo', 'chicken', 'blackjack', 'crash', 'blockblast', 'sector'];
   var COOP = ['coblast', 'comines'];
   var gname = function (g) { return (GN[g] || [g])[0]; }, gico = function (g) { return (GN[g] || ['', '🎮'])[1]; };
   V43.GN = GN; V43.PVG = PVG;
@@ -43,11 +43,11 @@
   function betSheet(title, sub, def, max, cb, extra) {
     var mn = cfg.minBet, mx = Math.max(mn, Math.min(cfg.maxBet, max == null ? bal() : max));
     var v = Math.max(mn, Math.min(mx, def || Math.min(100, mx)));
-    var presets = [mn, 50, 100, 250, 500, 1000, 2500, 5000].filter(function (x, i, a) { return x >= mn && x <= mx && a.indexOf(x) === i; }).slice(0, 6);
+    var presets = [mn, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000].filter(function (x, i, a) { return x >= mn && x <= mx && a.indexOf(x) === i; }); if (presets.length > 7) presets = presets.slice(0, 2).concat(presets.slice(-5));
     var w = sheet('<h3 class="sht43">' + title + '</h3>' + (sub ? '<p class="shs43">' + sub + '</p>' : '') +
       '<div class="bet43"><button data-d="-">−</button><input type="number" inputmode="numeric" id="bv43" value="' + v + '"><button data-d="+">+</button></div>' +
       '<div class="bch43">' + presets.map(function (x) { return '<button data-v="' + x + '">' + fm(x) + '</button>'; }).join('') + '<button data-v="' + mx + '">MAX</button></div>' +
-      '<small class="bhint43">У тебя ' + fm(bal()) + ' 🪙 · ставка от ' + fm(mn) + ' до ' + fm(mx) + '</small>' + (extra || '') +
+      '<small class="bhint43">У тебя ' + fm(bal()) + ' 🪙 · впиши любую сумму от ' + fm(mn) + ' до ' + fm(mx) + '</small>' + (extra || '') +
       '<button class="go go43" id="bok43">Продолжить</button>');
     var inp = w.querySelector('#bv43');
     var fix = function () { var x = Math.floor(+inp.value || 0); x = Math.max(mn, Math.min(mx, x)); inp.value = x; return x; };
@@ -73,18 +73,35 @@
   }
 
   /* ===================== вызов: онлайн или друг ===================== */
+  // «вдвоём» теперь у каждого своё поле: Мины вдвоём → дуэль на Минах, Блок Бласт вдвоём → дуэль на Блок Бласте
+  var SPLIT = { comines: 'mines', coblast: 'blockblast' };
+  var minesPick = function () {
+    return '<div class="mcp43"><small>Мин на каждом поле</small><div>' + [1, 3, 5, 8, 12].map(function (n) { return '<button type="button" data-mc="' + n + '"' + (n === 3 ? ' class="on"' : '') + '>' + n + ' \uD83D\uDCA3</button>'; }).join('') + '</div></div>';
+  };
+  var readMc = function (w) { var b = w && w.querySelector('[data-mc].on'); return b ? +b.dataset.mc : 3; };
+  var bindMc = function (w) { w.querySelectorAll('[data-mc]').forEach(function (b) { b.onclick = function () { w.querySelectorAll('[data-mc]').forEach(function (x) { x.classList.toggle('on', x === b); }); buzz(); }; }); };
   function challenge(game, o) {
     o = o || {};
+    if (SPLIT[game]) game = SPLIT[game];
     if (!gameOn(game)) return tg.showAlert('Игра временно отключена');
     if (o.friend) return friendBet(game, o.friend, o.nick, o.bet);
     if (o.mode === 'online') return onlineBet(game, o.bet);
+    if (o.mode === 'bot') return botBet(game, o.bet);
     if (o.mode === 'friend') return pickFriend(game, function (id, f) { friendBet(game, id, f && f.nick); });
-    var coop = COOP.indexOf(game) > -1;
-    var w = sheet('<div class="chh43"><span class="chi43">' + gico(game) + '</span><div><h3 class="sht43">' + gname(game) + '</h3><small>Игра с живым человеком на фишки</small></div></div>' +
-      (coop ? '' : '<button class="mode43" data-m="online"><b>⚡ Онлайн</b><small>Найдём игрока с похожей ставкой. Нет никого ~10 с — сыграешь с ботом (он подписан)</small></button>') +
-      '<button class="mode43" data-m="friend"><b>👥 С другом</b><small>Ты ставишь сумму, друг соглашается или предлагает меньше</small></button>' +
-      '<div class="rule43">' + (PVG.indexOf(game) > -1 ? '📱 Во время игры экран делится пополам: снизу твоя игра, сверху — соперника. ' : '') + 'Победитель забирает банк минус ' + (cfg.duelFee || 0) + '% комиссии, ничья возвращает ставки.</div>');
+    var pv = PVG.indexOf(game) > -1, simul = game === 'crash' || game === 'sector';
+    var w = sheet('<div class="chh43"><span class="chi43">' + gico(game) + '</span><div><h3 class="sht43">' + gname(game) + '</h3><small>Игра против соперника на фишки</small></div></div>' +
+      '<button class="mode43" data-m="online"><b>⚡ Онлайн</b><small>Найдём живого игрока с похожей ставкой. Экран делится пополам: снизу твоё поле, сверху — его</small></button>' +
+      '<button class="mode43" data-m="friend"><b>\uD83D\uDC65 С другом</b><small>Ты ставишь сумму, друг соглашается или предлагает меньше. У каждого своё поле</small></button>' +
+      (pv ? '<button class="mode43" data-m="bot"><b>\uD83E\uDD16 С ботом</b><small>' + (simul ? 'Сразу, без ожидания' : 'Сразу, по очереди: жребий решает, кто первый. Сначала его поле, потом твоё') + '</small></button>' : '') +
+      '<div class="rule43">Ставка — любая сумма, которая есть на балансе. Победитель забирает банк минус ' + (cfg.duelFee || 0) + '% комиссии, ничья возвращает ставки.</div>');
     w.querySelectorAll('[data-m]').forEach(function (b) { b.onclick = function () { w.close(); challenge(game, { mode: b.dataset.m }); }; });
+  }
+  function botBet(game, def) {
+    var w = betSheet('\uD83E\uDD16 ' + gname(game) + ' с ботом', game === 'crash' || game === 'sector' ? 'Бот подключится сразу.' : 'Ходите по очереди. Кто начинает — решит жребий (монетка) в начале партии.', def, null, function (bt, w2) {
+      w2.querySelector('#bok43').disabled = true;
+      api('of_bot', { game: game, bet: bt, opt: game === 'mines' ? readMc(w2) : 0 }).then(function (r) { w2.close(); OF.take(r); OF.kick(); }).catch(function (e) { w2.querySelector('#bok43').disabled = false; toast(e.message); });
+    }, game === 'mines' ? minesPick() : '');
+    if (game === 'mines') bindMc(w);
   }
   V43.challenge = challenge;
   function onlineBet(game, def) {
@@ -94,10 +111,11 @@
     });
   }
   function friendBet(game, fid, nick, def) {
-    betSheet('👥 ' + gname(game) + (nick ? ' · ' + E(nick) : ''), 'Друг увидит вызов. Если у него меньше фишек или он не согласен, он предложит свою ставку, а ты решишь.', def, null, function (bt, w) {
+    var fw = betSheet('👥 ' + gname(game) + (nick ? ' · ' + E(nick) : ''), 'Друг увидит вызов. Если у него меньше фишек или он не согласен, он предложит свою ставку, а ты решишь.', def, null, function (bt, w) {
       w.querySelector('#bok43').disabled = true;
-      api('of_send', { game: game, bet: bt, friend: fid, opt: game === 'comines' ? 3 : 0 }).then(function (r) { w.close(); OF.take(r); OF.kick(); }).catch(function (e) { w.querySelector('#bok43').disabled = false; toast(e.message); });
-    });
+      api('of_send', { game: game, bet: bt, friend: fid, opt: game === 'mines' ? readMc(w) : 0 }).then(function (r) { w.close(); OF.take(r); OF.kick(); }).catch(function (e) { w.querySelector('#bok43').disabled = false; toast(e.message); });
+    }, game === 'mines' ? minesPick() : '');
+    if (game === 'mines') bindMc(fw);
   }
 
   /* ===================== менеджер вызовов: опрос, входящие, встречные ставки ===================== */
@@ -171,7 +189,7 @@
     if (OF.view && OF.view.key === key) return tick(o);
     closeOfferUi(); OF.view = { id: o.id, key: key };
     var can = bal() >= o.bet, counter = o.hist.length > 1;
-    var w = sheet('<div class="ofhd43"><span class="av43 big">' + E(o.opp.avatar) + '</span><div><b>' + E(o.opp.nick) + '</b><small>' + (o.mode === 'online' ? 'Онлайн-соперник' : 'Твой друг') + '</small></div><span class="oft43" id="oft43"></span></div>' +
+    var w = sheet('<div class="ofhd43"><span class="av43 big">' + E(o.opp.avatar) + '</span><div><b>' + E(o.opp.nick) + '</b><small>' + (o.mode === 'online' ? 'Онлайн-соперник' : o.mode === 'bot' ? 'Бот' : 'Твой друг') + '</small></div><span class="oft43" id="oft43"></span></div>' +
       '<h3 class="sht43">' + (counter ? 'Предлагает другую ставку' : 'Вызывает тебя') + '</h3>' +
       '<div class="ofbet43"><span>' + gico(o.game) + ' ' + gname(o.game) + '</span><b>' + fm(o.bet) + ' 🪙</b><small>банк ' + fm(o.bet * 2) + ' · победитель забирает ' + fm(o.bet * 2 - Math.floor(o.bet * 2 * (cfg.duelFee || 0) / 100)) + '</small></div>' +
       (o.why ? '<p class="shs43">' + E(o.why) + '</p>' : '') + histLine(o) +

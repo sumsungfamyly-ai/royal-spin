@@ -63,7 +63,7 @@
   }
 
   /* ===================== выбор игры для вызова друга ===================== */
-  var FG = [['Партии', ['chess', 'checkers', 'connect4', 'durak']], ['Экран пополам', ['mines', 'sector', 'crash', 'blackjack', 'hilo', 'chicken', 'flip', 'rps', 'dice', 'slots', 'roulette', 'wheel', 'plinko', 'upgrader', 'card']], ['Вместе', ['coblast', 'comines']]];
+  var FG = [['Партии', ['chess', 'checkers', 'connect4', 'durak']], ['У каждого своё поле', ['mines', 'blockblast', 'chicken', 'sector', 'crash', 'blackjack', 'hilo', 'flip', 'rps', 'dice', 'slots', 'roulette', 'wheel', 'plinko', 'upgrader', 'card']]];
   function friendGames(fid, nick) {
     var on = function (g) { return !(cfg.games && cfg.games[g === 'card' ? 'duel' : g] === false); };
     var w = V.sheet('<h3 class="sht43">⚔️ Вызвать ' + E(nick || 'друга') + '</h3><p class="shs43">Выбери игру, потом ставку. Друг сможет согласиться или предложить меньше.</p>' + FG.map(function (gr) {
@@ -84,7 +84,7 @@
     var q = t.closest('#bgq'); if (q && (cur === 'checkers' || cur === 'connect4')) { stop(); return V.challenge(cur, { mode: 'online' }); }
     var f = t.closest('#bgf'); if (f && ['checkers', 'connect4', 'coblast', 'comines'].indexOf(cur) > -1) { stop(); return V.challenge(cur, { mode: 'friend' }); }
     var og = t.closest('#olg .oh-g');
-    if (og) { var k = og.dataset.k; if (['coblast', 'comines'].indexOf(k) > -1) return; stop(); if (og.classList.contains('off')) return tg.showAlert('Игра временно отключена'); return V.challenge(k, { mode: 'online' }); }
+    if (og) { var k = og.dataset.k; stop(); if (['coblast', 'comines'].indexOf(k) > -1) return V.challenge(k, { mode: 'friend' }); if (og.classList.contains('off')) return tg.showAlert('Игра временно отключена'); return V.challenge(k, { mode: 'online' }); }
   }, true);
 
   // Дурак: лобби с онлайн-поиском
@@ -119,14 +119,27 @@
   var prevOpen = window.openGame;
   window.openGame = function (k) {
     var r = prevOpen.apply(this, arguments);
+    if ((k === 'coblast' || k === 'comines') && !window.__bgOpening) splitLobby(k);
     setTimeout(function () { strip(k); focusSync(); }, 0);
     return r;
   };
+  ['bgOpen', 'bgSearch'].forEach(function (fn) { var f = window[fn]; if (typeof f !== 'function') return; window[fn] = function () { window.__bgOpening = 1; try { return f.apply(this, arguments); } finally { window.__bgOpening = 0; } }; });
+  // «Мины вдвоём» и «Блок Бласт вдвоём»: теперь у каждого своё поле (дуэль), а не одно общее
+  function splitLobby(k) {
+    var gb = document.getElementById('gbody'); if (!gb) return;
+    var bb = k === 'coblast', g = bb ? 'blockblast' : 'mines';
+    gb.innerHTML = '<div class="card spl44"><div class="spl44h"><span>' + (bb ? '\uD83E\uDDE9' : '\uD83D\uDCA3') + '</span><div><h2>' + (bb ? 'Блок Бласт вдвоём' : 'Мины вдвоём') + '</h2><small>У каждого своё поле</small></div></div>' +
+      '<div class="spl44v"><div><b>Ты</b><i class="' + (bb ? 'bbm' : 'mnm') + '"></i></div><em>VS</em><div><b>Соперник</b><i class="' + (bb ? 'bbm' : 'mnm') + '"></i></div></div>' +
+      '<p>' + (bb ? 'Каждый ставит фигуры на своём поле 8×8 и собирает линии. У кого за 15 ходов больше очков — тот забирает банк.' : 'У каждого своё поле 5×5 с одинаковым числом мин. Кто соберёт больше кристаллов и не подорвётся — тот забирает банк.') + '</p>' +
+      '<button class="go go43" data-m="friend">\uD83D\uDC65 Играть с другом</button><button class="go go43 sec" data-m="online">⚡ Найти игрока онлайн</button><button class="go go43 sec" data-m="bot">\uD83E\uDD16 С ботом (по очереди)</button></div>';
+    gb.querySelectorAll('[data-m]').forEach(function (b) { b.onclick = function () { V.challenge(g, { mode: b.dataset.m }); }; });
+  }
+
   function strip(k) {
     if (V.PVG.indexOf(k) < 0 || k === 'card') return;
     var gb = document.getElementById('gbody'); if (!gb || gb.querySelector('.vsb43')) return;
     var s = document.createElement('div'); s.className = 'vsb43';
-    s.innerHTML = '<span>⚔️ <b>С человеком</b><small>экран пополам</small></span><button data-m="online">⚡ Онлайн</button><button data-m="friend">👥 Друг</button>';
+    s.innerHTML = '<span>⚔️ <b>Дуэль</b><small>у каждого своё поле</small></span><button data-m="online">⚡ Онлайн</button><button data-m="friend">\uD83D\uDC65 Друг</button><button data-m="bot">\uD83E\uDD16 Бот</button>';
     s.querySelectorAll('[data-m]').forEach(function (b) { b.onclick = function () { V.challenge(k, { mode: b.dataset.m }); }; });
     var how = gb.querySelector(':scope > .how'); how ? how.after(s) : gb.prepend(s);
   }
