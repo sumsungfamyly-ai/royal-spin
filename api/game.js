@@ -252,6 +252,7 @@ const OF_GAMES = [...OF_BOARD, ...OF_COOP, 'durak', ...Object.keys(PV_KIND)];
 const OF_NAME = { ...PV_NAME, checkers: 'Шашки', connect4: 'Четыре в ряд', chess: 'Шахматы', coblast: 'Блок Бласт вдвоём', comines: 'Мины вдвоём', durak: 'Дурак' };
 const OF_FRIEND_TTL = 10 * 60000, OF_ONLINE_TTL = 35000;
 const cfgKey = g => (g === 'card' ? 'duel' : g);
+const betRange = S => (S.maxBet >= 1e9 ? `Минимальная ставка ${S.minBet}` : `Ставка от ${S.minBet} до ${S.maxBet}`);
 export default async function handler(req, res) {
   let lk = null, mlk = null; const pend = [], held = [];
   const relAll = async () => { const ks = [lk, mlk, ...held].filter(Boolean); lk = mlk = null; held.length = 0; await Promise.allSettled(ks.map(k => del(k))); };
@@ -324,7 +325,7 @@ export default async function handler(req, res) {
     const on = g => { if (!S.games[g]) throw new E('Игра отключена'); };
     const stake = v => {
       v = Math.floor(Number(v));
-      if (!(v >= S.minBet && v <= S.maxBet)) throw new E(`Ставка от ${S.minBet} до ${S.maxBet}`);
+      if (!(v >= S.minBet && v <= S.maxBet)) throw new E(betRange(S));
       if (v > p.balance) throw new E('Недостаточно фишек');
       return v;
     };
@@ -1160,7 +1161,7 @@ export default async function handler(req, res) {
     } else if (a === 'ref_list') {
       const list = (p.refList || []).slice().reverse(), us = await mget(list.map(x => 'user:' + x.id)), now = Date.now();
       out = { refs: list.map((x, i) => ({ id: x.id, nick: (us[i] && (us[i].nick || us[i].name)) || x.n, avatar: (us[i] && us[i].avatar) || '😎', t: x.t, b: x.b, online: !!(us[i] && now - (us[i].lastSeen || 0) < 120000), games: (us[i] && us[i].games) || 0 })), refs_n: p.refs, earn: p.refEarn || 0, bonus: S.refBonus, bot: await botName() };
-    } else if (a === 'of_send' || a === 'of_find' || a === 'of_poll' || a === 'of_accept' || a === 'of_counter' || a === 'of_decline' || a === 'of_cancel') {
+    } else if (a === 'of_send' || a === 'of_find' || a === 'of_bot' || a === 'of_poll' || a === 'of_accept' || a === 'of_counter' || a === 'of_decline' || a === 'of_cancel') {
       const now = Date.now();
       const ofLock = async k => { for (let i = 0; i < 12; i++) { if (await lock('oflock:' + k, 6)) { held.push('oflock:' + k); return; } await sleep(110); } throw new E('Подожди секунду…', 429); };
       const nameOf = P => ({ n: P.nick || P.name || 'Игрок', av: P.avatar || '😎' });
@@ -1170,7 +1171,7 @@ export default async function handler(req, res) {
           opp: { id: oid, nick: nm.n, avatar: nm.av, bot: oid === 'bot' }, hist: o.hist || [], exp: o.exp, now, start: o.start || null, why: o.why || '', opt: o.opt || 0, declinedByMe: o.dby === me };
       };
       const checkGame = g => { if (!OF_GAMES.includes(g)) throw new E('Неизвестная игра'); on(cfgKey(g)); };
-      const betOk = v => { v = Math.floor(Number(v)); if (!(v >= S.minBet && v <= S.maxBet)) throw new E(`Ставка от ${S.minBet} до ${S.maxBet}`); return v; };
+      const betOk = v => { v = Math.floor(Number(v)); if (!(v >= S.minBet && v <= S.maxBet)) throw new E(betRange(S)); return v; };
       // старт партии: ставки списываются у обоих только сейчас
       const startMatch = async (o, A, B) => {
         if (A.balance < o.bet) throw new E((A === p ? 'У тебя' : 'У соперника') + ' не хватает фишек на ставку ' + o.bet);
@@ -1188,7 +1189,7 @@ export default async function handler(req, res) {
           await set('durak:' + id, m); A.dq = [...(A.dq || []), id].slice(-20); if (B) B.dq = [...(B.dq || []), id].slice(-20);
           o.start = { kind: 'durak', game: g, id };
         } else {
-          const m = pvNew(id, g, aId, bId, o.bet, now); m.names = { [aId]: nameOf(A), [bId]: bot ? { n: bn.nick, av: bn.avatar, bot: true } : nameOf(B) }; if (bot) m.bn = bn;
+          const m = pvNew(id, g, aId, bId, o.bet, now, o.opt); m.names = { [aId]: nameOf(A), [bId]: bot ? { n: bn.nick, av: bn.avatar, bot: true } : nameOf(B) }; if (bot) m.bn = bn;
           await set('pv:' + id, m); A.pvc = id; if (B) B.pvc = id;
           o.start = { kind: 'pv', game: g, id };
         }
@@ -1226,6 +1227,13 @@ export default async function handler(req, res) {
           const w = Math.round(MMW * (0.75 + Math.random() * 0.5));
           await Promise.all([set('oqe:' + me, { game: g, bet: bt, t: now, w }), sadd(qKey(g), me), setex('oqh:' + me, 1, 8)]); out = { queued: { game: g, bet: bt, left: Math.ceil(w / 1000) } };
         }
+      } else if (a === 'of_bot') {
+        const g = String(b.game); checkGame(g); if (OF_COOP.includes(g)) throw new E('В эту игру можно играть только с другом');
+        const bt = betOk(b.bet); if (bt > p.balance) throw new E('Недостаточно фишек: у тебя ' + p.balance);
+        const old = await get('oqe:' + me); if (old) { await ofLock('q:' + old.game); await qClear(old.game, me); }
+        const bn = botIdentity(p.nick || p.name, AV), o = { id: crypto.randomBytes(5).toString('hex'), game: g, mode: 'bot', from: 'bot', to: me, bet: bt, first: bt, by: 'bot', t: now, upd: now, exp: now, hist: [{ by: 'from', bet: bt }], names: { [me]: nameOf(p), bot: { n: bn.nick, av: bn.avatar } }, opt: Number(b.opt) || 0 };
+        await startMatch(o, p, null);
+        linkOf(p, o.id); await saveOf(o); out = { offer: ofView(o) };
       } else if (a === 'of_cancel') {
         const q = await get('oqe:' + me); if (q) { await ofLock('q:' + q.game); await qClear(q.game, me); } out = { cancelled: true };
       } else if (a === 'of_poll') {
