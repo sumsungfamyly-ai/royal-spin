@@ -74,7 +74,7 @@ test('Все игры «экран пополам» с ботом доходят
       v = (await call(uid, 'pv_state', { id })).pv || v; if (v.status === 'done') break;
       if (v.kind === 'rounds' && !v.r.cur.me) await call(uid, 'pv_act', { id, inp: { side: 'heads', move: 'p', mult: 2 } });
       else if (v.kind === 'run' && !v.me.done) {
-        const act = g === 'hilo' ? (v.me.steps >= 1 ? 'stop' : v.me.card <= 7 ? 'hi' : 'lo') : g === 'chicken' ? (v.me.steps >= 1 ? 'stop' : 'step') : g === 'blackjack' ? (v.me.total < 15 ? 'hit' : 'stand') : g === 'crash' ? 'cash' : 'stop';
+        const act = g === 'hilo' ? (v.me.steps >= 1 ? 'stop' : v.me.card <= 7 ? 'hi' : 'lo') : g === 'chicken' ? (v.me.steps >= 1 ? 'stop' : 'step') : g === 'blackjack' ? (v.me.total < 15 ? 'hit' : 'stand') : g === 'crash' ? (v.cr.t0==null?'ready':'cash') : 'stop';
         await call(uid, 'pv_act', { id, act });
       } else if (v.kind === 'turn' && v.rv.turn === 'me') await call(uid, 'pv_act', { id, act: 'pull' });
       await sleep(350);

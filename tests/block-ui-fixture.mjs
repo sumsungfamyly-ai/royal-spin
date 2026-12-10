@@ -1,0 +1,7 @@
+import vm from 'node:vm';import fs from 'node:fs';
+const script=fs.readFileSync(new URL('../src/js/v46.js',import.meta.url),'utf8');
+export async function table(shape=[[0,0]],board=Array(64).fill(0)){
+ const element=()=>({dataset:{},style:{},classList:{add(){},remove(){}},remove(){},insertAdjacentHTML(){},append(){},replaceChildren(){},setAttribute(){}});
+ const tray=element(),grid=element(),box=element(),msg=element(),go=element(),listeners={},calls=[];const btn=element();btn.closest=()=>btn;tray.children=[btn,element(),element()];tray.setPointerCapture=()=>{};grid.children=Array.from({length:64},(_,i)=>({...element(),dataset:{cell:String(i)},parentNode:grid}));let cell=grid.children[0];grid.children.forEach(c=>c.closest=()=>c);box.isConnected=true;const selectors={'#go':go,'#m':msg,'.bbg':grid,'.bbp':tray};box.querySelector=k=>selectors[k]||element();const host={querySelector:()=>box};const win={V43:{bbShapes:[shape]},addEventListener:(k,fn)=>listeners[k]=fn,removeEventListener:k=>delete listeners[k]};const context={window:win,document:{createElement:element,elementFromPoint:()=>cell},G:{blockblast:{}},$:()=>host,fmt:String,betBox:()=>'',api:async(a,d)=>{calls.push([a,d]);return {bb:{sc:0,bd:board,pcs:[0,0,0],bet:10,mult:0}};},requestAnimationFrame:()=>1,cancelAnimationFrame(){}};vm.runInNewContext(script,context);context.G.blockblast.r();await new Promise(setImmediate);
+return {calls,tray,grid,btn,listeners,selectTarget(i){cell=grid.children[i]}};
+}

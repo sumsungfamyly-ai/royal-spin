@@ -89,15 +89,14 @@
 
   // Дурак: лобби с онлайн-поиском
   window.durakMenu = function () {
-    var w = V.sheet('<div class="chh43"><span class="chi43">🃏</span><div><h3 class="sht43">Дурак</h3><small>Подкидной, 36 карт</small></div></div>' +
+    var w = V.sheet('<div class="chh43"><span class="chi43">🃏</span><div><h3 class="sht43">Дурак</h3><small>36 карт · правила выбираются перед ставкой</small></div></div>' +
       '<button class="mode43" data-m="online"><b>⚡ Найти игрока онлайн</b><small>Живой соперник с похожей ставкой. Нет никого ~10 с — бот (подписан)</small></button>' +
       '<button class="mode43" data-m="friend"><b>👥 С другом</b><small>Ставку можно обсудить: друг предложит меньше, если не согласен</small></button>' +
       '<button class="mode43" data-m="bot"><b>🤖 С ботом</b><small>Сразу, без ожидания</small></button>');
     w.querySelectorAll('[data-m]').forEach(function (b) {
       b.onclick = function () {
         w.close(); var m = b.dataset.m;
-        if (m !== 'bot') return V.challenge('durak', { mode: m });
-        V.betSheet('🤖 Дурак с ботом', '', 100, null, function (bt, w2) { w2.querySelector('#bok43').disabled = true; api('durak_bot', { bet: bt }).then(function (r) { w2.close(); openDurak(r.durakId); }).catch(function (e) { w2.querySelector('#bok43').disabled = false; toast(e.message); }); });
+        return V.challenge('durak', {mode:m});
       };
     });
   };

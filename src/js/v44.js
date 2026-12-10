@@ -120,19 +120,11 @@
   new MutationObserver(function () { if (!dq) dq = requestAnimationFrame(function () { dq = 0; if (document.querySelector('.dkc:not([data-r])')) decorate(); bigTable(); }); }).observe(document.body, { childList: true, subtree: true });
 
   /* ===================== ДУРАК: спокойный экран поражения ===================== */
-  function dkLose(o) {
-    sndp('lose'); try { navigator.vibrate && navigator.vibrate(60); } catch (e) {}
-    var old = document.getElementById('dkl44'); if (old) old.remove();
-    var d = document.createElement('div'); d.id = 'dkl44'; d.className = 'dkl44';
-    d.innerHTML = '<div><small>Партия окончена</small><b>Поражение</b>' + (o.sub ? '<span>' + E(o.sub) + '</span>' : '') + '</div>';
-    document.body.appendChild(d); d.onclick = function () { d.classList.add('out'); setTimeout(function () { d.remove(); }, 300); };
-    setTimeout(function () { d.classList.add('out'); setTimeout(function () { d.remove(); }, 400); }, 2300);
+  function hookFx() {
+    if(!window.fx || window.fx.__v44) return;
+    ['win','lose'].forEach(function(key){var orig=window.fx[key];window.fx[key]=function(o){if(o&&o.kind==='dk')return window.clubFinish(key==='win',o);return orig.apply(this,arguments);};});
+    window.fx.__v44=1;
   }
-  var hookFx = function () {
-    if (!window.fx || window.fx.__v44) return; var orig = window.fx.lose;
-    window.fx.lose = function (o) { if (o && o.kind === 'dk') return dkLose(o); return orig.apply(this, arguments); };
-    window.fx.__v44 = 1;
-  };
   hookFx(); setTimeout(hookFx, 1500);
 
   /* ===================== ВЫБОР РЕЖИМА ПЕРЕД ИГРОЙ ===================== */
@@ -148,9 +140,10 @@
     var gi = V.GN[k] || [k, '\uD83C\uDFAE'], simul = k === 'crash' || k === 'sector';
     var w = V.sheet('<div class="chh43"><span class="chi43">' + gi[1] + '</span><div><h3 class="sht43">' + E(gi[0]) + '</h3><small>Как будешь играть?</small></div></div>' +
       '<button class="mode43 main44" data-m="solo"><b>\uD83C\uDFAE Играть одному</b><small>Обычная игра на свою ставку</small></button>' +
-      '<button class="mode43" data-m="online"><b>⚡ Онлайн-дуэль</b><small>Живой соперник, экран пополам: снизу твоё поле, сверху его</small></button>' +
+      '<button class="mode43" data-m="online"><b>⚡ Онлайн-дуэль</b><small>' + (k==='crash'?'Общая ракета, каждый фиксирует свой множитель':'Живой соперник, экран пополам: снизу твоё поле, сверху его') + '</small></button>' +
       '<button class="mode43" data-m="friend"><b>\uD83D\uDC65 С другом</b><small>Любая ставка, друг соглашается или предлагает меньше</small></button>' +
-      '<button class="mode43" data-m="bot"><b>\uD83E\uDD16 С ботом</b><small>' + (simul ? 'Сразу, без ожидания' : 'По очереди: жребий решает, кто первый. Сначала его поле, потом твоё') + '</small></button>');
+      '<button class="mode43" data-m="bot"><b>\uD83E\uDD16 С ботом</b><small>' + (k==='crash'?'Один полёт: бот уже готов, старт после твоего подтверждения':simul ? 'Сразу, без ожидания' : 'По очереди: жребий решает, кто первый. Сначала его поле, потом твоё') + '</small></button>');
+    if(window.guide49)w.querySelector('.chh43').insertAdjacentHTML('afterend',window.guide49(k));
     w.querySelectorAll('[data-m]').forEach(function (b) { b.onclick = function () { var m = b.dataset.m; w.close(); if (m === 'solo') return solo(); V.challenge(k, { mode: m }); }; });
   };
   function afterOpen(k) {

@@ -1,12 +1,20 @@
 {
- "name": "royal-spin-bot",
- "version": "1.0.0",
- "private": true,
- "type": "module",
- "engines": {
-  "node": ">=18"
- },
- "scripts": {
-  "build:assets": "node scripts/build.mjs"
- }
+  "name": "royal-spin-bot",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build:assets": "node scripts/build.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.27.7"
+  },
+  "royalSpin": {
+    "release": "1.0",
+    "archive": "0.01"
+  }
 }

@@ -1,0 +1,26 @@
+/* Only the coin consumes drags; the surrounding stage still scrolls the page. */
+.cf43 .cflift43[aria-disabled=false]{touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}.cf43 .cflift43.drag50{cursor:grabbing}.drag50 .cfcoin43{will-change:transform}.cf43 .cflift43:focus-visible{outline:2px solid #f3dba1;outline-offset:6px;border-radius:50%}.cfhint50{position:absolute;top:12px;left:12px;right:12px;text-align:center;color:#ecddb7;font:500 12px/1.3 system-ui;pointer-events:none}.cfhint50[hidden]{display:none}
+/* Reuse the actual two synchronized stages, not a second copy of the moves. */
+#pv43.rpsPair50,#pv43[data-g=upgrader]{display:grid;gap:4px 6px;box-sizing:border-box;padding-left:8px;padding-right:8px;overflow-y:auto;align-content:stretch;grid-template-columns:repeat(2,minmax(0,1fr))}
+#pv43.rpsPair50>.pvh43,#pv43[data-g=upgrader]>.pvh43{display:contents}
+#pv43.rpsPair50 #pvmid,#pv43[data-g=upgrader] #pvmid{grid-area:head;min-height:46px;padding-right:100px}
+#pv43.rpsPair50 #pvbm,#pv43[data-g=upgrader] #pvbm{grid-area:mybar}
+#pv43.rpsPair50 #pvbo,#pv43[data-g=upgrader] #pvbo{grid-area:opbar;padding-right:0}
+#pv43.rpsPair50 #pvsm,#pv43[data-g=upgrader] #pvsm{grid-area:mine}
+#pv43.rpsPair50 #pvso,#pv43[data-g=upgrader] #pvso{grid-area:theirs;transform:none}
+#pv43.rpsPair50 #pvac,#pv43[data-g=upgrader] #pvac{grid-area:actions;padding:4px 2px 8px}
+#pv43.rpsPair50{grid-template-areas:'head head' 'mybar opbar' 'ml ol' 'mine theirs' 'actions actions';grid-template-rows:auto auto auto minmax(160px,1fr) auto}
+#pv43.rpsPair50 .pvbar43{min-width:0;gap:4px;justify-content:center}.rpsPair50 .pvbar43>b{min-width:0;max-width:50%}#pv43.rpsPair50 #pvlm{grid-area:ml;color:#f1ce89}#pv43.rpsPair50 #pvlo{grid-area:ol;color:#bbd9f4}#pv43.rpsPair50 .pvlab45{display:block;text-align:center;font:650 14px/1.3 system-ui;padding:5px}
+.rpsPair50 .pvst43{min-width:0;border:1px solid #b8a97f36;border-radius:16px;background:linear-gradient(175deg,#29261d,#151416)}.rpsPair50 #pvso{background:linear-gradient(175deg,#212936,#151416)}.rpsPair50 .rp45{--hs:min(100%,148px);width:min(86%,150px)}.rpsPair50 .rph45{width:100%;height:auto;aspect-ratio:1}.rpsPair50 .rcap45{overflow-wrap:anywhere}.rpsPair50 .rlog43 i{width:12px}
+/* Both dials now get a real grid track; labels and controls cannot take their width. */
+#pv43[data-g=upgrader]{grid-template-areas:'head head' 'opbar opbar' 'theirs theirs' 'mybar mybar' 'mine mine' 'actions actions';grid-template-rows:auto auto minmax(122px,1fr) auto minmax(122px,1fr) auto}
+#pv43[data-g=upgrader] .pvbar43{min-height:30px}#pv43[data-g=upgrader] .rshow43{min-height:0;flex-direction:column}#pv43[data-g=upgrader] .rcap45:empty{display:none}#pv43[data-g=upgrader] .uplab44{min-height:0;margin-top:2px;line-height:1.25}#pv43[data-g=upgrader] .rnd43{gap:3px}
+#pv43[data-g=upgrader] .upd44{width:min(78vw,320px,var(--dialRoom50,27vh));flex:none}#pv43[data-g=upgrader] .updc b{font:700 clamp(18px,5vw,30px)/1 Georgia,serif}#pv43[data-g=upgrader] .updc small{font:600 12px/1.3 system-ui}
+@media (min-width:650px),(orientation:landscape){#pv43[data-g=upgrader]{grid-template-areas:'head head' 'mybar opbar' 'mine theirs' 'actions actions';grid-template-rows:auto auto minmax(124px,1fr) auto}#pv43[data-g=upgrader] .upd44{width:min(41vw,360px,var(--dialRoom50,39vh))}}
+/* Editorial result headings; aligned numerals have no downloaded font dependency. */
+:root{--result-title50:Georgia,'Times New Roman',serif;--result-number50:ui-rounded,-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif}
+.pvres43 .pvrc43 h2,.dres h2,.fxo .fxt b,.verd45 strong{font:600 clamp(25px,7vw,40px)/1.12 var(--result-title50);letter-spacing:-.025em;text-shadow:none}.fxo.win .fxt b{background:none;-webkit-text-fill-color:currentColor;color:#d5efdc;filter:none}.fxo.lose .fxt b{color:#ffe0d9}.verd45 strong{font-size:clamp(20px,5vw,26px)}
+.pvrc43 .pvsum43,.pvrc43 .receipt49 b,.dres .dsum,.fxo .fxt span,.vrow45 b{font-family:var(--result-number50);font-variant-numeric:lining-nums tabular-nums;letter-spacing:-.018em;font-weight:650}.pvrc43 .pvsum43{font-size:clamp(19px,5vw,26px);margin:10px 0 14px}.pvres43 .pvrc43{background:linear-gradient(145deg,#272530,#13151a);box-shadow:0 16px 48px #0006}
+#gbody .msg.win:not(:empty),#gbody .msg.lose:not(:empty){font:600 clamp(16px,4.5vw,21px)/1.4 var(--result-title50);font-variant-numeric:tabular-nums;border-radius:12px;padding:9px 12px;letter-spacing:0;text-shadow:none;border-inline-start:3px solid currentColor}.msg.win{--msg-fg50:#c0ebcc;--msg-bg50:#18342f}.msg.lose{--msg-fg50:#ffd2ca;--msg-bg50:#3d262f}#gbody .msg.win:not(:empty),#gbody .msg.lose:not(:empty){color:var(--msg-fg50);background:var(--msg-bg50)}html.light .msg.win{--msg-fg50:#195638;--msg-bg50:#e2f0e6}html.light .msg.lose{--msg-fg50:#843a3d;--msg-bg50:#fae8e4}
+/* A locked-in opponent move is not a reveal, including between rounds. */
+.rpsPair50 .rp45.ready45 .rph45>*{visibility:hidden}.rpsPair50 .rp45.ready45 .rph45{position:relative}.rpsPair50 .rp45.ready45 .rph45::after{content:'?';position:absolute;inset:0;display:grid;place-items:center;font:600 clamp(32px,10vw,54px)/1 Georgia,serif;color:#c9d8e7}

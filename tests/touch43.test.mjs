@@ -1,3 +1,9 @@
-import test from 'node:test';import assert from 'node:assert/strict';import vm from 'node:vm';import fs from 'node:fs';
-const context={window:{},G:{plinko:{}},document:{addEventListener(){}}};vm.runInNewContext(fs.readFileSync(new URL('../src/js/v43.js',import.meta.url),'utf8'),context);
-test('Блок Бласт: перетащить в угол, отменить жест, поставить касанием и отклонить занятое место',()=>{const moves=[],cells=Array.from({length:64},(_,i)=>({classList:{add(){},remove(){}},getBoundingClientRect:()=>({left:5+30*(i%8),top:5+30*(i>>3),width:27,height:27})}));const board={children:cells,getBoundingClientRect:()=>({left:0,right:250,top:0,bottom:250})};const b={parentNode:{querySelectorAll:()=>[b]},classList:{toggle(){}},setPointerCapture(){}},bd=Array(64).fill(0);context.window.tile43(b,board,[[0,0],[0,1],[1,0]],bd,p=>moves.push([p.x,p.y]));const ev=(x,y)=>({clientX:x,clientY:y,pointerId:1,button:0,isPrimary:true,preventDefault(){}});b.onpointerdown(ev(40,300));b.onpointermove(ev(230,230));b.onpointerup(ev(230,230));assert.deepEqual(moves,[[6,6]]);b.onpointerdown(ev(40,300));b.onpointermove(ev(12,12));b.onpointercancel();b.onpointerup(ev(12,12));assert.equal(moves.length,1);b.onpointerdown(ev(40,300));b.onpointerup(ev(40,300));const tap=i=>board.onclick({target:{closest:()=>cells[i]}});bd[0]=1;tap(0);assert.equal(moves.length,1);tap(18);assert.deepEqual(moves[1],[2,2])});
+// Exercise the shipping handler instead of the retired window.tile43 helper.
+import test from 'node:test';import assert from 'node:assert/strict';import {table} from './block-ui-fixture.mjs';
+test('Блок Бласт: угол, отмена, занятая клетка и ход касанием',async()=>{
+ const bd=Array(64).fill(0);bd[0]=1;const {calls,tray,grid,btn,selectTarget}=await table([[0,0],[0,1],[1,0]],bd);
+ const ev=x=>({target:btn,pointerId:1,clientX:x,clientY:x,isPrimary:true,button:0});selectTarget(63);tray.onpointerdown(ev(0));tray.onpointermove(ev(60));tray.onpointerup(ev(60));await new Promise(setImmediate);
+ assert.deepEqual(JSON.parse(JSON.stringify(calls[1])),['bb_move',{i:0,x:6,y:6}]);
+ tray.onpointerdown(ev(0));tray.onpointermove(ev(60));tray.onpointercancel(ev(60));tray.onpointerup(ev(60));assert.equal(calls.length,2);
+ tray.onclick(ev(0));grid.onclick({target:grid.children[0]});assert.equal(calls.length,2);grid.onclick({target:grid.children[18]});assert.deepEqual(JSON.parse(JSON.stringify(calls[2])),['bb_move',{i:0,x:2,y:2}]);
+});

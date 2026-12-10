@@ -117,7 +117,8 @@
         try { RS.set('rr43', true); } catch (e) {}
         try {
           var v = await api('sector', { bet: b, bullets: k });
-          wrap.classList.remove('dead43', 'alive43'); drum.classList.remove('closed43'); V.drumSet(drum, { loaded: [], at: 0 }); drum.querySelector('.rot43').style.transform = 'rotate(0deg)';
+          var actor=wrap.querySelector('.actor49'); if(!actor){wrap.insertAdjacentHTML('beforeend', V.actor49()); actor=wrap.querySelector('.actor49');} actor.dataset.mood='wait';
+          wrap.classList.remove('dead43', 'alive43','hit43'); drum.classList.remove('closed43'); V.drumSet(drum, { loaded: [], at: 0 }); drum.querySelector('.rot43').style.transform = 'rotate(0deg)';
           step(0); drum.classList.add('big44');
           for (var i = 0; i < v.loaded.length; i++) { await Z(calmMs(260)); V.drumSet(drum, { loaded: v.loaded.slice(0, i + 1), at: 0 }); try { snd('tick'); } catch (e) {} buzz(); }
           await Z(calmMs(350)); step(1); drum.classList.add('closed43'); try { snd('reel'); } catch (e) {}
@@ -126,7 +127,7 @@
           var cock = ham && ham.animate && !calm() ? ham.animate([{ transform: 'rotate(0)' }, { transform: 'rotate(-26deg)' }], { duration: 380, fill: 'forwards', easing: 'ease-in' }) : null;
           for (var c = 3; c >= 1; c--) { cnt.textContent = c; cnt.classList.remove('on'); void cnt.offsetWidth; cnt.classList.add('on'); try { snd('tick'); } catch (e) {} await Z(calmMs(560)); }
           cnt.textContent = ''; wrap.classList.remove('tense43'); step(3);
-          if (cock) cock.cancel(); await V.shotFx(wrap, v.fired, wrap, true); drum.classList.remove('closed43'); await Z(calmMs(500));
+          if (cock) cock.cancel(); await V.shotFx(wrap, v.fired, wrap, true); actor.dataset.mood=v.fired?'dead':'joy'; drum.classList.remove('closed43'); await Z(calmMs(500));
           wrap.classList.remove('aim44'); wrap.classList.add(v.fired ? 'dead43' : 'alive43'); step(4);
           resB.className = 'rrres44 on ' + (v.fired ? 'lose' : 'win');
           resB.innerHTML = v.fired ? '<b>\uD83D\uDCA5 Выстрел</b><small>−' + fm(b) + ' \uD83E\uDE99 · патрон был в каморе ' + (v.chamber + 1) + '</small>' : '<b>\uD83D\uDE2E\u200D\uD83D\uDCA8 Пусто — выжил!</b><small>x' + v.mult + ' · +' + fm(v.win - b) + ' \uD83E\uDE99</small>';
@@ -183,37 +184,43 @@
   G.flip.r = function () {
     var side = 'heads', ang = 0, root = $('#gbody'), h = [];
     try { h = JSON.parse(localStorage.getItem('cf43h') || '[]'); } catch (e) {}
-    var edge = Array.from({ length: 20 }, function (_, i) { return '<i style="transform:translateZ(' + (i - 9.5) * 0.5 + 'px)"></i>'; }).join('');
-    root.innerHTML = '<div class="card cf43"><div class="cfstage43"><div class="cfglow43"></div><div class="cfshadow43"></div><div class="cflift43"><div class="cfcoin43">' + edge +
+    var edge = Array.from({ length: 11 }, function (_, i) { return '<i style="transform:translateZ(' + i - 5 + 'px)"></i>'; }).join('');
+    root.innerHTML = '<div class="card cf43"><div class="cfstage43"><div class="cfglow43"></div><div class="cfshadow43"></div><small class="cfhint50">Проведи по монете, чтобы повернуть</small><div class="cflift43" role="button" aria-label="Осмотреть монету. Стрелки — поворот, пробел — переворот."><div class="cfcoin43">' + edge +
       '<div class="cfface43 h">' + face(true, 'cfh') + '</div><div class="cfface43 t">' + face(false, 'cft') + '</div></div></div><div class="cfres43" id="cfr"></div></div>' +
       '<div class="cfpick43" id="cfp"><button data-s="heads" class="on"><span class="mini43">' + face(true, 'cmh') + '</span>Корона</button><button data-s="tails"><span class="mini43">' + face(false, 'cmt') + '</span>Пика</button></div>' +
       '<div class="cfinfo43">Выбери сторону: <b>Корона</b> или <b>Пика</b>. Угадал — выплата <b>x2</b></div>' + betBox() + '<button class="go" id="go">🪙 Подбросить</button><div class="msg" id="m" aria-live="polite"></div><div class="hist43" id="cfhist"></div></div>';
     var coin = root.querySelector('.cfcoin43'), lift = root.querySelector('.cflift43'), shadow = root.querySelector('.cfshadow43'), glow = root.querySelector('.cfglow43'), go = root.querySelector('#go'), rs = root.querySelector('#cfr');
-    root.querySelectorAll('#cfp button').forEach(function (b) { b.onclick = function () { side = b.dataset.s; root.querySelectorAll('#cfp button').forEach(function (x) { x.classList.toggle('on', x === b); }); buzz(); anim(coin, [{ transform: 'rotateX(' + ang + 'deg) rotateY(0)' }, { transform: 'rotateX(' + ang + 'deg) rotateY(25deg)' }, { transform: 'rotateX(' + ang + 'deg) rotateY(0)' }], { duration: 380 }); }; });
+    const card=coin.closest('.card'), stage=coin.closest('.cfstage43'), message=card.querySelector('#m'),
+      preview=V.inspectCoin50(lift,coin,card.querySelector('.cfhint50')), inputs=[...card.querySelectorAll('button,input')];
+    let playing=false;
+    function prepare(){if(!playing){preview.enable(ang);rs.className='cfres43';}}
+    card.querySelector('.amt').addEventListener('input',prepare);
+    card.querySelectorAll('[data-chip]').forEach(b=>b.addEventListener('click',prepare));
+    card.querySelectorAll('#cfp button').forEach(b=>{b.onclick=()=>{if(playing)return;prepare();side=b.dataset.s;card.querySelectorAll('#cfp button').forEach(x=>x.classList.toggle('on',x===b));buzz();};});
     var paintH = function () { root.querySelector('#cfhist').innerHTML = h.length ? '<small>Последние:</small>' + h.map(function (x) { return '<i class="' + x + '" title="' + (x === 'heads' ? 'Корона' : 'Пика') + '">' + (x === 'heads' ? '♛' : '♠') + '</i>'; }).join('') : ''; };
     paintH();
     go.onclick = function () {
       play(async function () {
-        var stake = bet(); go.disabled = true; rs.className = 'cfres43'; rs.textContent = '';
+        if(playing)return; var stake = bet(), selected=side, start=preview.lock(), previous=inputs.map(el=>el.disabled), completed=false; playing=true;inputs.forEach(el=>el.disabled=true); rs.className = 'cfres43'; rs.textContent = '';
         try { RS.set('cf43', true); } catch (e) {}
         try {
-          $('#m').className = 'msg'; $('#m').textContent = '';
-          var v = await api('flip', { side: side, bet: stake }); root.querySelector('.cfstage43').classList.add('fly45'); setTimeout(function () { var x = root.querySelector('.cfstage43'); if (x) x.classList.remove('fly45'); }, calm() ? 300 : 3300);
-          var turns = 6 + Math.floor(Math.random() * 3), end = Math.ceil(ang / 360) * 360 + turns * 360 + (v.result === 'tails' ? 180 : 0), D = calm() ? 300 : 3400;
+          message.className='msg';message.textContent='';
+          var v = await api('flip', { side: selected, bet: stake }); if(!card.isConnected||card.closest('[hidden]'))return; stage.classList.add('fly45'); setTimeout(function () { stage.classList.remove('fly45'); }, calm() ? 300 : 3300);
+          var turns = 6 + Math.floor(Math.random() * 3), end = Math.ceil(start.x / 360) * 360 + turns * 360 + (v.result === 'tails' ? 180 : 0), D = calm() ? 300 : 3400;
           var KF = [[0, 0, 0, 1], [.1, -90, .12, 1.04], [.26, -230, .36, 1.2], [.4, -262, .52, 1.26], [.56, -220, .7, 1.18], [.74, -90, .9, 1.06], [.84, 0, .985, 1], [.89, -26, 1, 1], [.94, 0, 1, 1], [.97, -6, 1, 1], [1, 0, 1, 1]];
           var wob = function (o) { return o < .82 ? Math.sin(o * 40) * 14 : o < .96 ? Math.sin(o * 60) * 6 * (1 - o) * 8 : 0; };
           await Promise.all([
             anim(lift, KF.map(function (k) { return { offset: k[0], transform: 'translateY(' + k[1] + 'px) scale(' + k[3] + ')' }; }), { duration: D, easing: 'linear' }),
-            anim(coin, KF.map(function (k) { return { offset: k[0], transform: 'rotateX(' + (ang + (end - ang) * k[2]) + 'deg) rotateY(' + wob(k[0]) + 'deg)' }; }), { duration: D, easing: 'linear' }),
+            anim(coin, KF.map(function (k) { return { offset: k[0], transform: 'rotateX(' + (start.x + (end - start.x) * k[2]) + 'deg) rotateY(' + (start.y*(1-k[2])+wob(k[0])) + 'deg)' }; }), { duration: D, easing: 'linear' }),
             anim(shadow, KF.map(function (k) { return { offset: k[0], opacity: .75 + k[1] * .0028, transform: 'scale(' + (1 + k[1] * .0036) + ')' }; }), { duration: D, easing: 'linear' })
           ]);
-          ang = end % 360; coin.style.transform = 'rotateX(' + ang + 'deg)';
+          ang=end%360;preview.settle(ang);completed=true;if(!card.isConnected||card.closest('[hidden]'))return;
           var won = v.win > 0; glow.className = 'cfglow43 ' + (won ? 'win' : 'lose'); setTimeout(function () { glow.className = 'cfglow43'; }, 1600);
           rs.className = 'cfres43 on ' + (won ? 'win' : 'lose'); rs.textContent = v.result === 'heads' ? '♛ КОРОНА' : '♠ ПИКА';
           coin.classList.add('shine43'); setTimeout(function () { coin.classList.remove('shine43'); }, 900); if (!calm()) { var st = root.querySelector('.cfstage43'); for (var q = 0; q < 14; q++) { var sp = document.createElement('i'); sp.className = 'cfsp45' + (won ? ' w' : ''); sp.style.setProperty('--a', (q * 360 / 14) + 'deg'); sp.style.setProperty('--d', (60 + Math.random() * 60) + 'px'); st.appendChild(sp); setTimeout(function (x) { return function () { x.remove(); }; }(sp), 1100); } }
           res('#m', v.win, stake); try { snd('tick'); } catch (e) {}
           h.unshift(v.result); h = h.slice(0, 14); try { localStorage.setItem('cf43h', JSON.stringify(h)); } catch (e) {} paintH();
-        } finally { go.disabled = false; try { RS.set('cf43', false); } catch (e) {} }
+        } finally { playing=false; inputs.forEach((el,i)=>el.disabled=previous[i]);if(!completed)preview.enable(ang); try { RS.set('cf43', false); } catch (e) {} }
       });
     };
   };

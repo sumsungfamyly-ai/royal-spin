@@ -7,7 +7,7 @@
   var SUIT = ['♠', '♥', '♦', '♣'], RN = function (r) { return r === 1 || r === 14 ? 'A' : r === 11 ? 'J' : r === 12 ? 'Q' : r === 13 ? 'K' : String(r); };
   var PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
   var UPG = [1.5, 2, 3, 5, 10];
-  var BBS = [[[0,0]],[[0,0],[0,1]],[[0,0],[1,0]],[[0,0],[0,1],[0,2]],[[0,0],[1,0],[2,0]],[[0,0],[0,1],[1,0],[1,1]],[[0,0],[0,1],[0,2],[1,0],[1,1],[1,2],[2,0],[2,1],[2,2]],[[0,0],[1,0],[1,1]],[[0,0],[0,1],[1,0]],[[0,0],[0,1],[0,2],[0,3]],[[0,0],[1,0],[2,0],[3,0]],[[0,0],[0,1],[1,1]],[[0,1],[1,0],[1,1]],[[0,0],[1,0],[2,0],[2,1]],[[0,0],[0,1],[0,2],[1,0]]];
+  var BBS = window.__blocks51;
   V.bbShapes = BBS;
   var VERB = { slots: '\uD83C\uDFB0 Крутить барабаны', dice: '\uD83C\uDFB2 Бросить кубики', roulette: '\uD83C\uDFA1 Запустить шарик', wheel: '\uD83C\uDF81 Крутить колесо', plinko: '\uD83D\uDD2E Бросить шар', card: '\uD83C\uDFB4 Тянуть карту', upgrader: '⬆️ Крутить стрелку' };
   var HOW = { slots: 'Комбинация лучше, чем у соперника — раунд твой', dice: 'Сумма больше — раунд твой', roulette: 'Число больше — раунд твой', wheel: 'Приз больше — раунд твой', plinko: 'Множитель больше — раунд твой', card: 'Карта старше — раунд твой', flip: 'Угадал сторону, а соперник нет — раунд твой', rps: 'Камень бьёт ножницы, ножницы — бумагу, бумага — камень',
@@ -114,7 +114,7 @@
     return (P.sn.me || 0) < n || (P.sn.op || 0) < n || (P.verdN || 0) < n;
   }
   // размеры стола под доступное место в половине экрана
-  var RO = window.ResizeObserver ? new ResizeObserver(function (es) { es.forEach(function (e) { var t = e.target, cw = t.clientWidth, chh = t.clientHeight; t.style.setProperty('--W', Math.max(120, cw) + 'px'); t.style.setProperty('--S', Math.max(90, chh - 62) + 'px'); }); }) : null;
+  var RO = window.ResizeObserver ? new ResizeObserver(function (es) { es.forEach(function (e) { var t = e.target, cw = t.clientWidth, chh = t.clientHeight; if(t.closest('[data-g=upgrader]'))t.style.setProperty('--dialRoom50',Math.max(80,chh-44)+'px'); t.style.setProperty('--W', Math.max(120, cw) + 'px'); t.style.setProperty('--S', Math.max(90, chh - 62) + 'px'); }); }) : null;
 
   /* ---------- построение экрана ---------- */
   V.pvOpen = function (id) {
@@ -126,7 +126,7 @@
       '<div class="pvmid43" id="pvmid"></div>' +
       '<div class="pvh43 me" id="pvme"><div class="pvlab45" id="pvlm">Твоё поле</div><div class="pvst43" id="pvsm"></div><div class="pvac43" id="pvac"></div><div class="pvbar43" id="pvbm"></div></div>' +
       '<div class="pvturn44" id="pvturn"></div>' +
-      '<button class="pvfl43" id="pvfl" aria-label="Сдаться">\uD83C\uDFF3</button>';
+      '<button class="pvfl43" id="pvfl" aria-label="Сдаться">⚑ Сдаться</button>';
     document.body.appendChild(w); document.body.classList.add('pvon43');
     try { tg.enableClosingConfirmation(); } catch (e) {}
     setTimeout(function () { w.classList.remove('enter'); }, 900);
@@ -152,7 +152,7 @@
   function apply(r) {
     if (!P || !r) return;
     if (r.pv && r.pv.rev <= P.rev) return;
-    if (r.now) P.off = r.now - Date.now();
+    if (r.now || r.pv?.now) P.off = (r.now || r.pv.now) - Date.now();
     if (r.me) try { setMe(r.me); } catch (e) {}
     if (r.same || !r.pv) return;
     if (r.names) P.names = r.names;
@@ -211,8 +211,9 @@
   function render(prev) {
     var v = P.v, w = document.getElementById('pv43'); if (!w) return;
     w.dataset.g = v.game; w.dataset.k = v.kind; w.classList.toggle('seq43', !!v.seq && v.game !== 'upgrader');
+    if(v.game==='rps'&&!v.bot&&!w.classList.contains('rpsPair50')){w.classList.add('rpsPair50');w.querySelector('#pvlm').textContent='Твоя рука';w.querySelector('#pvlo').textContent='Рука соперника';}
     if ((v.seq || v.kind === 'turn') && v.status === 'active') toss(v);
-    var o = oppName(), fee = Math.floor(v.bet * 2 * (cfg.duelFee || 0) / 100);
+    var o = oppName(), fee = v.fee ?? Math.floor(v.bet * 2 * (cfg.duelFee || 0) / 100);
     var hn = v.kind === 'rounds' ? (v.game !== 'upgrader' && P.verdN != null ? Math.min(P.verdN, v.r.hist.length) : v.r.hist.length) : 0;
     var sc = v.kind === 'rounds' ? v.r.hist.slice(0, hn).reduce(function (a, h) { if (h.w) a[h.w]++; return a; }, { me: 0, op: 0 }) : null;
     var dots = function (who) { if (!sc) return ''; var n = v.r.need; return '<span class="dots43">' + Array.from({ length: n }, function (_, i) { return '<i' + (sc[who] > i ? ' class="on"' : '') + '></i>'; }).join('') + '</span>'; };
@@ -227,6 +228,7 @@
     w.querySelector('#pvmid').innerHTML = '<span class="bank43">\uD83C\uDFC6 ' + fm(v.bet * 2 - fee) + ' \uD83E\uDE99</span><span class="pvg43">' + E(v.name) + (v.seq ? ' · по очереди' : '') + '</span><span class="tm43" id="pvtm"></span>';
     w.querySelector('#pvfl').hidden = v.status !== 'active';
     if (v.kind === 'rounds') renderRounds(prev);
+    else if (v.game==='crash') flightView(v,w);
     else if (v.kind === 'run') renderRun(prev);
     else renderTurn(prev);
     timerLoop();
@@ -245,7 +247,7 @@
         var dl = v.status !== 'active' || !mine ? 0 : v.kind === 'rounds' ? v.r.dl : v.kind === 'turn' ? v.rv.dl : 0, t = dl ? Math.max(0, Math.ceil((dl - now) / 1000)) : 0;
         var tt = t ? '⏱ ' + t + ' с' : ''; if (el.__t !== tt) { el.__t = tt; el.textContent = tt; el.classList.toggle('low', t > 0 && t <= 5); }
       }
-      if (v.game === 'crash') { crashFrame(now); P.raf = requestAnimationFrame(step); } else P.raf = setTimeout(step, 250);
+      if (v.game === 'crash') { crashFrame(now); if(v.status==='active' && v.cr.t0!=null) P.raf=setTimeout(step,80); } else P.raf = setTimeout(step, 250);
     };
     P.raf = requestAnimationFrame(step);
   }
@@ -258,7 +260,15 @@
     var last = R.hist[R.hist.length - 1];
     // что сейчас показывать у игрока: его ход в текущем раунде или итог прошлого раунда
     // по порядку: сначала непоказанный итог прошлого раунда, потом ход в текущем
-    var cur = function (who) { var sn = P.sn[who] || 0; if (last && sn < R.hist.length) return { it: last[who], key: 'r' + R.hist.length, n: R.hist.length }; if (R.cur[who]) return { it: R.cur[who], key: 'r' + R.n + (R.cur[who].hidden ? 'h' : ''), n: R.n }; if (last) return { it: last[who], key: 'r' + R.hist.length, n: R.hist.length }; return null; };
+    if(P.verdN==null)P.verdN=g==='upgrader'?R.hist.length:Math.max(0,R.hist.length-1);
+    var cur = function(who){
+      // Replay queued verdicts in order, never jump to the newest roll during an older verdict.
+      if(P.vb)return null;
+      var i=P.verdN, h=R.hist[i];
+      if(h)return {it:h[who],key:'r'+(i+1),n:i+1};
+      if(R.cur[who])return {it:R.cur[who],key:'r'+R.n+(R.cur[who].hidden?'h':''),n:R.n};
+      return last?{it:last[who],key:'r'+R.hist.length,n:R.hist.length}:null;
+    };
     var pend = function (who) { var c = cur(who); return !!(st && c && c.it && !c.it.hidden && P.shown[who] !== c.key); };
     if (v.seq) {
       // по очереди: сначала досматриваем непоказанный ход, потом переключаемся на того, кто ходит
@@ -282,11 +292,11 @@
           var vis = !P.spin[who] && (!v.seq || (P.focus === who && Date.now() - P.focusAt > 650));
           if (!vis) { clearTimeout(P.dt); P.dt = setTimeout(function () { if (P && P.v) render(P.v); }, 360); }
           else {
-            P.shown[who] = c.key; P.sn[who] = c.n; var it = c.it, k = c.key; P.spin[who] = 1;
+            P.shown[who] = c.key; P.sn[who] = c.n; var it = c.it, k = c.key, owner=P; P.spin[who] = 1;
             cap.dataset.h = ''; cap.innerHTML = '<span class="rolling45">' + (mine ? 'Твой ход…' : E(oppName().n) + ' играет…') + '</span>';
             holdFor(st.ms + 2800);
             P.anim[who] = Promise.resolve().then(function () { return st.play(show, it.d, it); }).catch(function () {}).then(function () {
-              if (!P || P.shown[who] !== k) return; P.spin[who] = 0; P.res[who] = valText(g, it.d, it.v);
+              if (P!==owner || P.shown[who] !== k) return; P.spin[who] = 0; P.res[who] = valText(g, it.d, it.v);
               capPaint(cap, who, P.res[who]); if (cap.firstChild) S45.ani(cap.firstChild, [{ transform: 'scale(1.35)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 380, easing: 'ease-out' });
               if (mine) buzz('medium');
               if (P.v) render(P.v);
@@ -300,15 +310,16 @@
     });
     // итог раунда — когда у обоих уже доиграла анимация
     var n = R.hist.length, nx = (P.verdN || 0) + 1;
-    if (P.verdN == null) P.verdN = g === 'upgrader' ? n : Math.max(0, n - 1), nx = P.verdN + 1;
     if (g !== 'upgrader' && nx <= n && !P.vb && !P.spin.me && !P.spin.op && (P.sn.me || 0) >= nx && (P.sn.op || 0) >= nx) {
       P.verdN = nx; P.vb = 1;
-      verdict(g, R.hist[nx - 1], nx).then(function () { if (P) { P.vb = 0; if (P.v) render(P.v); } });
+      var session=P; verdict(g, R.hist[nx - 1], nx).then(function () { if (P===session) { P.vb = 0; if (P.v) render(P.v); } });
     }
-    var ac = w.querySelector('#pvac'), can = v.status === 'active' && !R.cur.me && (!v.seq || R.turn === 'me');
-    var sig = g + ':' + can + ':' + R.n + ':' + v.status + ':' + (R.turn || '');
+    var showing=g!=='upgrader'&&(P.vb||P.verdN<R.hist.length);
+    var ac = w.querySelector('#pvac'), can = !showing && v.status === 'active' && !R.cur.me && (!v.seq || R.turn === 'me');
+    var sig = g + ':' + can + ':' + R.n + ':' + v.status + ':' + (R.turn || '') + ':' + !!showing;
     if (ac.dataset.sig === sig) return; ac.dataset.sig = sig;
     if (v.status !== 'active') { ac.innerHTML = ''; return; }
+    if (showing) { ac.innerHTML='<div class="wait43">Итог раунда…</div>';return; }
     if (!can) { ac.innerHTML = '<div class="wait43">' + (v.seq && !R.cur.me ? 'Раунд ' + R.n + ' · сейчас ходит ' + E(oppName().n) + ', потом ты' : 'Раунд ' + R.n + ' · ждём соперника…') + '</div>'; return; }
     var head = '<div class="how43">Раунд ' + R.n + ' · ' + HOW[g] + '</div>';
     if (g === 'flip') ac.innerHTML = head + '<div class="ac2">' + '<button class="go go43" data-a="heads">' + coin('heads') + ' Корона</button><button class="go go43" data-a="tails">' + coin('tails') + ' Пика</button></div>';
@@ -374,7 +385,7 @@
     });
     if (v.seq && v.status === 'active') {
       var justOp = prev && prev.op && !prev.op.done && v.op.done, justMe = prev && prev.me && !prev.me.done && v.me.done;
-      if (justOp || justMe) holdFor(2000);
+      if ((justOp || justMe)&&g!=='mines') holdFor(2000);if(g==='mines')w.dataset.mineTurn=v.cur;
       focusTo(v.cur, v.cur === 'me' && v.op.done ? 'Нужно больше, чем у соперника: ' + (v.op.v > 0 ? runScore(g, v.op) : '0') : v.cur === 'op' && v.me.done ? 'Твой итог: ' + (v.me.v > 0 ? runScore(g, v.me) : '0') + '. Смотри, как играет соперник' : '');
     }
     var ac = w.querySelector('#pvac'), s = v.me, myTurn = !v.seq || v.cur === 'me';
@@ -400,13 +411,13 @@
   var RUN = {
     mines: function (box, s, ps, mine, v) {
       if (!box.querySelector('.mg43')) {
-        box.innerHTML = '<div class="mtop43"><span>\uD83D\uDC8E <b class="mo43">0</b></span><span>\uD83D\uDCA3 ' + (v.mc || 3) + '</span></div><div class="mg43">' + Array.from({ length: 25 }, function (_, i) { return '<button data-i="' + i + '"' + (mine ? '' : ' tabindex="-1"') + '></button>'; }).join('') + '</div>';
-        if (mine) box.querySelector('.mg43').onclick = function (e) { var c = e.target.closest('[data-i]'); if (!c || !myRunTurn() || c.classList.contains('op')) return; c.classList.add('tap'); act('open', { i: +c.dataset.i }); };
+        box.innerHTML = '<div class="mtop43"><span>\uD83D\uDC8E <b class="mo43">0</b></span><span>\uD83D\uDCA3 ' + (v.mc || 3) + '</span></div><div class="mg43">' + Array.from({ length: 25 }, function (_, i) { return '<button aria-label="Клетка ' + (i+1) + '" data-i="' + i + '"' + (mine ? '' : ' tabindex="-1"') + '></button>'; }).join('') + '</div>';
+        if (mine) box.querySelector('.mg43').onclick = function (e) { var c = e.target.closest('[data-i]'); if (!c || c.disabled || P.busy || !myRunTurn() || c.classList.contains('op')) return; c.classList.add('tap'); act('open', { i: +c.dataset.i }); };
       }
       var cells = box.querySelectorAll('.mg43 button'), was = ps ? ps.open : [];
       s.open.forEach(function (i) { var c = cells[i]; if (!c.classList.contains('op')) { c.classList.add('op'); c.classList.remove('tap'); c.innerHTML = '<span>\uD83D\uDC8E</span>'; if (was.indexOf(i) < 0) { anim(c, [{ transform: 'scale(.4) rotate(-20deg)' }, { transform: 'scale(1.15)' }, { transform: 'none' }], { duration: 360 }); try { snd('gem', s.open.length); } catch (e) {} } } });
       if (s.mines) s.mines.forEach(function (i) { var c = cells[i]; if (!c.classList.contains('mn')) { c.classList.add('mn'); c.innerHTML = '<span>\uD83D\uDCA3</span>'; if (i === s.boom) { c.classList.add('boom'); anim(box, [{ transform: 'translateX(-7px)' }, { transform: 'translateX(7px)' }, { transform: 'translateX(-4px)' }, { transform: 'none' }], { duration: 320 }); if (mine) { V.buzz('err'); try { snd('lose'); } catch (e) {} } } } });
-      cells.forEach(function (c) { if (!s.open.length && !s.mines) { c.classList.remove('op', 'mn', 'boom'); c.innerHTML = ''; } c.classList.remove('tap'); });
+      cells.forEach(function (c) { c.disabled=!mine||!myRunTurn()||c.classList.contains('op')||s.done; if (!s.open.length && !s.mines) { c.classList.remove('op', 'mn', 'boom'); c.innerHTML = ''; } c.classList.remove('tap'); });
       box.querySelector('.mo43').textContent = s.open.length + (s.done && s.v > 0 ? ' ✓' : '');
       box.classList.toggle('done43', s.done);
     },
@@ -542,27 +553,41 @@
     });
   }
 
-  function crashFrame(now) {
-    var v = P.v; if (!v || !v.cr) return; var cr = v.cr, w = document.getElementById('pv43'); if (!w) return;
-    var t = now - cr.t0, over = cr.cp && now >= cr.tc, x = t < 0 ? 1 : over ? cr.cp : Math.floor(Math.exp(cr.k * t / 1000) * 100) / 100;
-    ['#pvsm', '#pvso'].forEach(function (sel) {
-      var box = w.querySelector(sel), m = box && box.querySelector('.crm43'), rk = box && box.querySelector('.rk43'); if (!m) return;
-      m.textContent = t < 0 ? 'Старт через ' + Math.ceil(-t / 1000) : 'x' + x.toFixed(2);
-      var pr = Math.min(1, Math.log(Math.max(1, x)) / Math.log(4));
-      rk.style.transform = 'translate(' + (pr * 70) + '%,' + (-pr * 62) + '%) rotate(' + (-12 + pr * -18) + 'deg)';
-      box.classList.toggle('boom43', !!over);
-    });
-    var b = document.getElementById('crb43');
-    if (b && !P.v.me.done) { if (t < 0) { b.textContent = 'Старт через ' + Math.ceil(-t / 1000) + ' с'; b.disabled = true; } else if (over) { b.textContent = '\uD83D\uDCA5 Взрыв x' + cr.cp; b.disabled = true; } else { b.disabled = false; b.textContent = '\uD83D\uDCB0 Забрать x' + x.toFixed(2); } }
+  function flightView(v,w) {
+    const prep=v.cr.t0==null, mine=v.cr.ready?.me, opReady=v.cr.ready?.op, done=v.status!=='active';
+    const phase=done?'finish':prep?'ready':'flight';w.dataset.flight=phase;
+    const label=(s,r)=>s.cash?'Забрал ×'+s.cash.toFixed(2):s.done?'Не успел':done?'Раунд окончен':prep?(r?'Готов':'Не готов'):'В полёте';
+    const who=(name,side,r)=>`<strong>${E(name)}</strong><span>${label(v[side],r)}</span>`;
+    w.querySelector('#pvbo').innerHTML=who(v.bot?'Бот · '+oppName().n:oppName().n,'op',opReady);
+    w.querySelector('#pvbm').innerHTML=who('Ты','me',mine);
+    w.querySelector('#pvmid').innerHTML='<span>КРАШ &nbsp; / &nbsp; ДУЭЛЬ</span><b>Банк: '+fm(2*v.bet)+'</b>';
+    const stage=w.querySelector('#pvsm');
+    if(!stage.querySelector('.flightClub'))stage.innerHTML='<div class="flightClub"><div class="flightTag"></div><b class="flightNumber"></b><img src="/img/club/ship.svg" alt="" class="flightShip"></div>';
+    const tag=stage.querySelector('.flightTag'),num=stage.querySelector('.flightNumber');
+    tag.textContent=prep?'ПРЕДПОЛЁТНАЯ ПРОВЕРКА':done?'РАУНД ЗАВЕРШЁН':'ОБЩИЙ ПОЛЁТ';
+    if(prep)num.textContent=done?'Без старта':'До взлёта';
+    const ac=w.querySelector('#pvac');
+    if(prep&&!done){ac.innerHTML='<h3>Готов к полёту?</h3><p>Ракета одна на двоих. После старта нажми «Забрать» до крушения. Кто зафиксирует больший множитель, тот получит банк.</p><button class="go go43" '+(mine?'disabled':'')+'>'+ (mine?'Ты готов · ждём соперника':'Я готов')+'</button><small>Без двух подтверждений за 2 минуты ставки вернутся.</small>';ac.querySelector('button').onclick=e=>{e.currentTarget.disabled=true;act('ready')};}
+    else if(!done&&!v.me.done){ac.innerHTML='<p>Зафиксируй множитель до крушения.</p><button class="go go43" id="crb43" disabled>Ждём старта</button>';ac.querySelector('button').onclick=e=>{e.currentTarget.disabled=true;act('cash')};}
+    else ac.innerHTML='<p role="status">'+(done?(prep&&v.w==='draw'?'Полёт не начался. Ставки возвращены.':'Раунд окончен'):(v.me.cash?'Твой результат: ×'+v.me.cash.toFixed(2)+'. Ждём соперника.':'Крушение. Ждём итогов.'))+'</p>';
   }
-
+  function crashFrame(now) {
+    const v=P.v;if(!v?.cr || v.cr.t0==null)return;
+    const w=document.getElementById('pv43');if(!w)return;const t=now-v.cr.t0,over=v.cr.tc!=null&&now>=v.cr.tc;
+    const x=over?v.cr.cp:v.status==='done'?Math.max(v.me.cash||1,v.op.cash||1):Math.floor(Math.exp(v.cr.k*Math.max(0,t)/1000)*100)/100;
+    const text=(el,value)=>{if(el&&el.textContent!==value)el.textContent=value};
+    text(w.querySelector('.flightTag'),over?'КРУШЕНИЕ':v.status==='done'?'РАУНД ЗАВЕРШЁН':t<0?'ОТСЧЁТ ДО СТАРТА':'ОБЩИЙ МНОЖИТЕЛЬ');
+    text(w.querySelector('.flightNumber'),t<0?String(Math.ceil(-t/1000)):'×'+x.toFixed(2));
+    const stage=w.querySelector('.flightClub');if(stage){const p=Math.min(.96,Math.log(Math.max(1,x))/Math.log(8));stage.style.setProperty('--travel',(p*62)+'%');stage.classList.toggle('impact',!!over);}
+    const b=w.querySelector('#crb43');if(b){b.disabled=t<0||over||P.busy;text(b,t<0?'Старт через '+Math.ceil(-t/1000)+' с':over?'Полёт окончен':P.busy?'Фиксируем…':'Забрать ×'+x.toFixed(2));}
+  }
   /* ---------- русская рулетка (общий револьвер) ---------- */
   function renderTurn(prev) {
     var v = P.v, R = v.rv, w = document.getElementById('pv43'), o = oppName();
     var mid = w.querySelector('#pvmid');
     if (!w.querySelector('.rvw43')) {
-      w.querySelector('#pvso').innerHTML = '<div class="rvp43 op"><span class="face43">' + E(o.av) + '</span><small class="rvs43"></small></div>';
-      w.querySelector('#pvsm').innerHTML = '<div class="rvp43 me"><span class="face43">' + E(me.avatar || '\uD83D\uDE0E') + '</span><small class="rvs43"></small></div>';
+      w.querySelector('#pvso').innerHTML = '<div class="rvp43 op">' + V.actor49() + '<small class="rvs43"></small></div>';
+      w.querySelector('#pvsm').innerHTML = '<div class="rvp43 me">' + V.actor49() + '<small class="rvs43"></small></div>';
       var stg = document.createElement('div'); stg.className = 'rvst45'; stg.innerHTML = '<div class="rvaim45 me"></div><div class="rvaim45 op"></div>';
       var g = document.createElement('div'); g.className = 'rvw43'; g.innerHTML = '<div class="rvgun44">' + (V.revolverSvg ? V.revolverSvg('pv') : '\uD83D\uDD2B') + '</div><div class="rvdrum43">' + (V.drumSvg ? V.drumSvg('pvd') : '') + '</div><div class="rvbang43">БАХ!</div><div class="rvclick43">щёлк</div>';
       stg.appendChild(g); mid.after(stg);
@@ -583,14 +608,14 @@
       // сначала револьвер смотрит на того, кто стреляет, напряжение, потом выстрел или щелчок, затем передаём ход
       gun.classList.toggle('aim-me', sh.who === 'me'); gun.classList.toggle('aim-op', sh.who !== 'me');
       var tgt = w.querySelector(sh.who === 'me' ? '#pvme' : '#pvop'); w.classList.add('tense44'); holdFor(3600); tgt && tgt.classList.add('aimed45');
-      var face = tgt && tgt.querySelector('.face43'); if (face) face.classList.add('sweat45');
+      var face = tgt && tgt.querySelector('.actor49'); if (face) face.classList.add('sweat45');
       var inf = document.getElementById('rvinfo'); if (inf) inf.innerHTML = '<b>' + (sh.who === 'me' ? 'Ты нажимаешь на курок…' : E(o.n) + ' нажимает на курок…') + '</b>' + (sh.spin ? '<span>барабан раскручен</span>' : '');
       if (sh.spin && sh.who !== 'me' && V.drumSpin) V.drumSpin(w.querySelector('.rvdrum43'));
       setTimeout(function () {
         if (!P) return; w.classList.remove('tense44'); if (face) face.classList.remove('sweat45');
         (V.shotFx ? V.shotFx(gun, sh.fired, tgt, sh.spin) : Promise.resolve()).then(function () {
           if (!P) return; var s2 = tgt && tgt.querySelector('.rvs43');
-          if (face) { face.classList.add(sh.fired ? 'dead45' : 'phew45'); setTimeout(function () { face.classList.remove('phew45'); }, 1400); }
+          if (face) { face.dataset.mood=sh.fired?'dead':'joy'; if(!sh.fired)setTimeout(function(){if(face.dataset.mood==='joy')face.dataset.mood='wait';},1500); }
           if (tgt) setTimeout(function () { tgt.classList.remove('aimed45'); }, 900);
           if (s2) { s2.innerHTML = sh.fired ? '<b class="no">\uD83D\uDCA5 выстрел</b>' : '<b class="ok">щёлк — пусто</b>'; anim(s2, [{ transform: 'scale(1.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 360 }); }
           if (sh.who === 'me' || sh.fired) V.buzz(sh.fired ? 'err' : 'medium');
@@ -615,9 +640,11 @@
   function showResult() {
     if (!P || !P.v) return; var v = P.v, w = document.getElementById('pv43'); if (!w) return;
     var won = v.w === v.role, draw = v.w === 'draw', o = oppName();
-    var sum = draw ? 'Ставка возвращена' : won ? '+' + fm(v.paid - v.bet) + ' \uD83E\uDE99' : '−' + fm(v.bet) + ' \uD83E\uDE99';
+    var credit = draw ? v.bet : won ? v.paid : 0, net = credit - v.bet;
+    var sum = 'Зачислено: ' + fm(credit) + ' 🪙';
+    var receipt = '<div class="receipt49"><span>Твоя ставка <b>' + fm(v.bet) + '</b></span><span>Изменение баланса <b>' + (net>0?'+':net<0?'−':'') + fm(Math.abs(net)) + '</b></span></div>';
     var d = document.createElement('div'); d.className = 'pvres43 ' + (draw ? 'draw' : won ? 'win' : 'lose');
-    d.innerHTML = '<div class="pvrc43"><small>' + E(v.name) + ' · против ' + E(o.n) + (v.bot ? ' (бот)' : '') + '</small><h2>' + (draw ? 'Ничья' : won ? 'Победа!' : 'Поражение') + '</h2><b class="pvsum43">' + sum + '</b>' + detail(v) +
+    d.innerHTML = '<div class="pvrc43"><small>' + E(v.name) + ' · против ' + E(o.n) + (v.bot ? ' (бот)' : '') + '</small><h2>' + (draw ? 'Ничья' : won ? 'Победа!' : 'Поражение') + '</h2><b class="pvsum43">' + sum + '</b>' + receipt + detail(v) +
       '<button class="go go43" id="pvre">\uD83D\uDD01 Реванш</button><button class="sec43" id="pvex">Выйти</button></div>';
     w.appendChild(d); try { won ? (boom(), snd('win')) : draw || snd('lose'); } catch (e) {}
     api('me').then(function (r) { if (r.me) setMe(r.me); }).catch(function () {});
@@ -633,8 +660,9 @@
   }
   function detail(v) {
     if (v.kind === 'rounds') return '<div class="pvd43">Счёт по раундам <b>' + v.r.sc.me + ' : ' + v.r.sc.op + '</b></div>';
+    if(v.game==='crash'&&v.cr.t0==null&&v.w==='draw')return '<p>Не все игроки подтвердили готовность. Ставки возвращены.</p>';
     if (v.kind === 'run') return '<div class="pvd43">Ты: <b>' + (v.me.v > 0 ? runScore(v.game, v.me) : '—') + '</b> · Соперник: <b>' + (v.op.v > 0 ? runScore(v.game, v.op) : '—') + '</b>' + (v.cr && v.cr.cp ? '<br>Ракета взорвалась на x' + v.cr.cp : '') + '</div>';
-    var last = v.rv.shots[v.rv.shots.length - 1]; return '<div class="pvd43">' + (last && last.fired ? (last.who === 'me' ? 'Патрон достался тебе' : 'Патрон достался сопернику') + ' на ' + v.rv.shots.length + '-м выстреле' : 'Соперник сдался') + '</div>';
+    var last = v.rv.shots[v.rv.shots.length - 1]; return '<div class="pvd43">' + (last && last.fired ? (last.who === 'me' ? 'Патрон достался тебе' : 'Патрон достался сопернику') + ' на ' + v.rv.shots.length + '-м выстреле' : (v.w===v.role?'Соперник сдался':'Ты сдался')) + '</div>';
   }
 
   /* ---------- вернуться в незаконченную дуэль после перезапуска ---------- */

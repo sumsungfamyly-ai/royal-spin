@@ -40,7 +40,7 @@
   V43.sheet = sheet;
 
   /* ===================== выбор ставки ===================== */
-  function betSheet(title, sub, def, max, cb, extra) {
+  function betSheet(title, sub, def, max, cb, extra, game) {
     var mn = cfg.minBet, mx = Math.max(mn, Math.min(cfg.maxBet, max == null ? bal() : max));
     var v = Math.max(mn, Math.min(mx, def || Math.min(100, mx)));
     var presets = [mn, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000].filter(function (x, i, a) { return x >= mn && x <= mx && a.indexOf(x) === i; }); if (presets.length > 7) presets = presets.slice(0, 2).concat(presets.slice(-5));
@@ -49,12 +49,16 @@
       '<div class="bch43">' + presets.map(function (x) { return '<button data-v="' + x + '">' + fm(x) + '</button>'; }).join('') + '<button data-v="' + mx + '">MAX</button></div>' +
       '<small class="bhint43">У тебя ' + fm(bal()) + ' 🪙 · впиши любую сумму от ' + fm(mn) + ' до ' + fm(mx) + '</small>' + (extra || '') +
       '<button class="go go43" id="bok43">Продолжить</button>');
+    if (game === 'durak') w.querySelector('.bet43').insertAdjacentHTML('beforebegin','<label class="rulesClub">Правила партии<select id="ruleClub"><option value="0">Подкидной</option><option value="1">Переводной</option></select><small>В переводном до первого отбоя можно добавить карту того же ранга и передать атаку сопернику.</small></label>');
     var inp = w.querySelector('#bv43');
-    var fix = function () { var x = Math.floor(+inp.value || 0); x = Math.max(mn, Math.min(mx, x)); inp.value = x; return x; };
-    w.querySelectorAll('[data-v]').forEach(function (b) { b.onclick = function () { inp.value = b.dataset.v; buzz(); }; });
+    var preview = document.createElement('p'); preview.className='quote49';
+    if (PVG.includes(game)) inp.closest('.bet43').after(preview);
+    function quote(){var n=Number(inp.value); preview.textContent=Number.isInteger(n)&&n>=mn&&n<=mx?'Победа: '+fm(n*2)+' (чистыми +'+fm(n)+') · ничья: возврат '+fm(n)+' · поражение: 0':'Введи целую ставку в указанном диапазоне';} inp.oninput=quote; quote();
+    var fix = function () { var x = Math.floor(+inp.value || 0); x = Math.max(mn, Math.min(mx, x)); inp.value = x; quote(); return x; };
+    w.querySelectorAll('[data-v]').forEach(function (b) { b.onclick = function () { inp.value = b.dataset.v; quote(); buzz(); }; });
     w.querySelectorAll('[data-d]').forEach(function (b) { b.onclick = function () { var x = +inp.value || mn, st = x >= 1000 ? 100 : x >= 100 ? 50 : 10; inp.value = b.dataset.d === '+' ? x + st : x - st; fix(); buzz(); }; });
-    inp.onchange = fix;
-    w.querySelector('#bok43').onclick = function () { var x = fix(); if (x > bal()) return toast('Не хватает фишек'); cb(x, w); };
+    inp.onchange = quote;
+    w.querySelector('#bok43').onclick = function () { var x = Number(inp.value); if(!Number.isSafeInteger(x)||x<mn||x>mx)return toast('Введи целую ставку от '+fm(mn)+' до '+fm(mx)); if (x > bal()) return toast('Не хватает фишек'); cb(x, w); };
     return w;
   }
   V43.betSheet = betSheet;
@@ -93,28 +97,28 @@
       '<button class="mode43" data-m="online"><b>⚡ Онлайн</b><small>Найдём живого игрока с похожей ставкой. Экран делится пополам: снизу твоё поле, сверху — его</small></button>' +
       '<button class="mode43" data-m="friend"><b>\uD83D\uDC65 С другом</b><small>Ты ставишь сумму, друг соглашается или предлагает меньше. У каждого своё поле</small></button>' +
       (pv ? '<button class="mode43" data-m="bot"><b>\uD83E\uDD16 С ботом</b><small>' + (simul ? 'Сразу, без ожидания' : 'Сразу, по очереди: жребий решает, кто первый. Сначала его поле, потом твоё') + '</small></button>' : '') +
-      '<div class="rule43">Ставка — любая сумма, которая есть на балансе. Победитель забирает банк минус ' + (cfg.duelFee || 0) + '% комиссии, ничья возвращает ставки.</div>');
+      '<div class="rule43">Ставка — любая сумма, которая есть на балансе. Победитель забирает банк минус ' + (pv ? '0' : (cfg.duelFee || 0)) + '% комиссии, ничья возвращает ставки.</div>');
     w.querySelectorAll('[data-m]').forEach(function (b) { b.onclick = function () { w.close(); challenge(game, { mode: b.dataset.m }); }; });
   }
   function botBet(game, def) {
-    var w = betSheet('\uD83E\uDD16 ' + gname(game) + ' с ботом', game === 'crash' || game === 'sector' ? 'Бот подключится сразу.' : 'Ходите по очереди. Кто начинает — решит жребий (монетка) в начале партии.', def, null, function (bt, w2) {
+    var w = betSheet('\uD83E\uDD16 ' + gname(game) + ' с ботом', game === 'durak' ? 'Выбери правила и ставку.' : game === 'crash' || game === 'sector' ? 'Бот подключится сразу.' : 'Ходите по очереди. Кто начинает — решит жребий (монетка) в начале партии.', def, null, function (bt, w2) {
       w2.querySelector('#bok43').disabled = true;
-      api('of_bot', { game: game, bet: bt, opt: game === 'mines' ? readMc(w2) : 0 }).then(function (r) { w2.close(); OF.take(r); OF.kick(); }).catch(function (e) { w2.querySelector('#bok43').disabled = false; toast(e.message); });
-    }, game === 'mines' ? minesPick() : '');
+      api('of_bot', { game: game, bet: bt, opt: game === 'durak' ? +w2.querySelector('#ruleClub').value : game === 'mines' ? readMc(w2) : 0 }).then(function (r) { w2.close(); OF.take(r); OF.kick(); }).catch(function (e) { w2.querySelector('#bok43').disabled = false; toast(e.message); });
+    }, game === 'mines' ? minesPick() : '', game);
     if (game === 'mines') bindMc(w);
   }
   V43.challenge = challenge;
   function onlineBet(game, def) {
     betSheet('⚡ ' + gname(game) + ' онлайн', 'Ставь сколько хочешь. Если у соперника ставка меньше, он сможет предложить свою — сыграете, только если ты согласишься.', def, null, function (bt, w) {
       w.querySelector('#bok43').disabled = true;
-      api('of_find', { game: game, bet: bt }).then(function (r) { w.close(); OF.take(r); OF.kick(); }).catch(function (e) { w.querySelector('#bok43').disabled = false; toast(e.message); });
-    });
+      api('of_find', { game: game, bet: bt, opt:game==='durak'?+w.querySelector('#ruleClub').value:0 }).then(function (r) { w.close(); OF.take(r); OF.kick(); }).catch(function (e) { w.querySelector('#bok43').disabled = false; toast(e.message); });
+    }, '', game);
   }
   function friendBet(game, fid, nick, def) {
     var fw = betSheet('👥 ' + gname(game) + (nick ? ' · ' + E(nick) : ''), 'Друг увидит вызов. Если у него меньше фишек или он не согласен, он предложит свою ставку, а ты решишь.', def, null, function (bt, w) {
       w.querySelector('#bok43').disabled = true;
-      api('of_send', { game: game, bet: bt, friend: fid, opt: game === 'mines' ? readMc(w) : 0 }).then(function (r) { w.close(); OF.take(r); OF.kick(); }).catch(function (e) { w.querySelector('#bok43').disabled = false; toast(e.message); });
-    }, game === 'mines' ? minesPick() : '');
+      api('of_send', { game: game, bet: bt, friend: fid, opt: game === 'durak' ? +w.querySelector('#ruleClub').value : game === 'mines' ? readMc(w) : 0 }).then(function (r) { w.close(); OF.take(r); OF.kick(); }).catch(function (e) { w.querySelector('#bok43').disabled = false; toast(e.message); });
+    }, game === 'mines' ? minesPick() : '', game);
     if (game === 'mines') bindMc(fw);
   }
 
@@ -191,7 +195,7 @@
     var can = bal() >= o.bet, counter = o.hist.length > 1;
     var w = sheet('<div class="ofhd43"><span class="av43 big">' + E(o.opp.avatar) + '</span><div><b>' + E(o.opp.nick) + '</b><small>' + (o.mode === 'online' ? 'Онлайн-соперник' : o.mode === 'bot' ? 'Бот' : 'Твой друг') + '</small></div><span class="oft43" id="oft43"></span></div>' +
       '<h3 class="sht43">' + (counter ? 'Предлагает другую ставку' : 'Вызывает тебя') + '</h3>' +
-      '<div class="ofbet43"><span>' + gico(o.game) + ' ' + gname(o.game) + '</span><b>' + fm(o.bet) + ' 🪙</b><small>банк ' + fm(o.bet * 2) + ' · победитель забирает ' + fm(o.bet * 2 - Math.floor(o.bet * 2 * (cfg.duelFee || 0) / 100)) + '</small></div>' +
+      '<div class="ofbet43"><span>' + gico(o.game) + ' ' + gname(o.game) + (o.game==='durak'?(o.opt===1?' · переводной':' · подкидной'):'') + '</span><b>' + fm(o.bet) + ' 🪙</b><small>банк ' + fm(o.bet * 2) + ' · победитель забирает ' + fm(o.bet * 2 - (PVG.includes(o.game) ? 0 : Math.floor(o.bet * 2 * (cfg.duelFee || 0) / 100))) + '</small></div>' +
       (o.why ? '<p class="shs43">' + E(o.why) + '</p>' : '') + histLine(o) +
       (can ? '' : '<p class="warn43">У тебя только ' + fm(bal()) + ' 🪙 — предложи ставку меньше</p>') +
       '<button class="go go43" id="ofa43"' + (can ? '' : ' disabled') + '>✅ Играть на ' + fm(o.bet) + '</button>' +
@@ -205,7 +209,7 @@
       betSheet('💬 Твоя ставка', 'Сейчас ' + fm(o.bet) + ' 🪙. Предложи меньше — соперник решит, играть ли.', Math.max(cfg.minBet, Math.floor(mx / 2)), mx, function (nb, w2) {
         w2.querySelector('#bok43').disabled = true;
         api('of_counter', { id: o.id, bet: nb }).then(function (r) { w2.close(); OF.view = null; OF.take(r); }).catch(function (e) { w2.querySelector('#bok43').disabled = false; toast(e.message); });
-      }).querySelector('#bok43').textContent = 'Предложить';
+      }, '', o.game).querySelector('#bok43').textContent = 'Предложить';
     };
     buzz('warn'); sound('tick');
   }
