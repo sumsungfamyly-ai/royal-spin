@@ -21,7 +21,7 @@
     try { return localStorage.getItem('snd') !== '0'; } catch (e) { return true; }
   }
   function note(freq, dur, type, vol, delay, slideTo, cutoff) {
-    if (!isSndOn()) return;
+    if (!isSndOn() || document.hidden) return;
     try {
       AC = AC || new (window.AudioContext || window.webkitAudioContext)();
       if (AC.state === 'suspended') AC.resume();
@@ -52,11 +52,12 @@
   }
 
   window.snd = function (k, stepIdx) {
-    if (!isSndOn()) return;
+    if (!isSndOn() || document.hidden) return;
     if (k === 'click') {
       // Мягкий бархатный маримба-клик
       note(540, 0.045, 'sine', 0.045, 0, 310, 1600);
       note(1080, 0.025, 'triangle', 0.015, 0, 620, 1800);
+    } else if(k==='peg48'){ const hz=640+Math.min(11,stepIdx||0)*22; note(hz,.055,'sine',.033,0,hz*.72,1900);
     } else if (k === 'tick' || k === 'reel') {
       // Мягкий деревянный щелчок барабана / рулетки
       note(680, 0.032, 'triangle', 0.038, 0, 340, 1400);
@@ -185,7 +186,7 @@
   }
 
   /* =============== 3. КРАШ: 60 FPS КОСМОС И ПРОРИСОВАННАЯ РАКЕТА =============== */
-  var crashHist = [1.42, 2.85, 1.18, 6.40, 1.95, 12.3];
+  var crashHist = [];
   if (typeof G !== 'undefined' && G.crash) {
     G.crash.r = function () {
       var K = 0.25, on = false, t0 = 0, pv = 0, rafId = 0, curMode = 'idle', lastM = 1.0;
@@ -341,7 +342,7 @@
       }
 
       function renderLoop() {
-        if (!document.getElementById('cr-cv')) return;
+        if (document.getElementById('cr-cv') !== cv) {clearInterval(pv);return;}
         rafId = requestAnimationFrame(renderLoop);
 
         var t = on ? (Date.now() - t0) / 1000 : (curMode === 'idle' ? 0 : Math.log(Math.max(1, lastM)) / K);
@@ -536,7 +537,8 @@
         if (sub) sub.textContent = 'Нажми «Забрать» до взрыва';
         pv = setInterval(async function () {
           try {
-            var r = await api('crash_poll');
+            var round=t0, r = await api('crash_poll');
+            if(!on || round!==t0 || !cv.isConnected) return;
             if (r.crashed) crashed(r.cp);
             else if (r.idle) stop();
           } catch (e) {}
@@ -556,7 +558,7 @@
               snd('click');
               start();
             } else {
-              var b = bet(), r = await api('crash_cash');
+              var r = await api('crash_cash'), b = r.bet; if(!cv.isConnected)return;
               if (r.crashed) {
                 crashed(r.cp);
               } else {
@@ -578,7 +580,8 @@
 
       renderLoop();
       api('crash_poll').then(function (r) {
-        if (r && r.m) { t0 = Date.now() - r.t * 1000; start(); }
+        if (cv.isConnected && !on && r && r.crashed) return crashed(r.cp);
+        if (cv.isConnected && !on && r && r.m) { t0 = Date.now() - r.t * 1000; start(); }
       }).catch(function () {});
     };
   }
@@ -682,6 +685,7 @@
       $('#go').onclick = function () {
         play(async function () {
           var b = bet(), badge = $('#rn'), rv = $('#rn-v'), rs = $('#rn-s');
+          const fields=[...badge.closest('.card').querySelectorAll('button,input')], state=fields.map(x=>x.disabled);fields.forEach(x=>x.disabled=true);try {
           badge.className = 'rl-center-badge';
           rv.textContent = '…';
           rs.textContent = 'вращение';
@@ -689,7 +693,7 @@
           $('#m').className = 'msg';
           snd('click');
 
-          var r = await api('roulette', { bet: b, kind: sel.k, num: sel.n });
+          var r = await api('roulette', { bet: b, kind: sel.k, num: sel.n }); if(!badge.isConnected)return;
           var idx = Math.max(0, WHEEL_NUMS.indexOf(r.n));
           var stepDeg = 360 / 37;
           var slotAngle = idx * stepDeg;
@@ -715,22 +719,23 @@
             ballC.style.transform = 'translateY(0px)';
             void ballC.offsetWidth;
             ballC.style.transition = 'transform 4.4s cubic-bezier(.35, 0, .25, 1)';
-            ballC.style.transform = 'translateY(42px)';
+            ballC.style.transform = 'translateY(15px)';
           }
           if (rotor) rotor.style.transform = 'rotate(' + rot.toFixed(2) + 'deg)';
           if (ballG) ballG.style.transform = 'rotate(' + ballRot.toFixed(2) + 'deg)';
 
           for (var ti = 0; ti < 10; ti++) {
-            setTimeout(function () { snd('tick'); }, 350 + ti * 360);
+            setTimeout(function () { if(badge.isConnected && !badge.closest('[hidden]'))snd('tick'); }, 350 + ti * 360);
           }
 
-          await Z(4650);
+          await Z(4650); if(!badge.isConnected || badge.closest('[hidden]'))return;
           rv.textContent = r.n;
           rs.textContent = r.color === 'green' ? 'зеро' : r.color === 'red' ? 'красное' : 'чёрное';
           badge.className = 'rl-center-badge rv ' + r.color;
           rlHist.unshift({ n: r.n, c: r.color });
           paintHist();
           res('#m', r.win, b);
+          }finally{fields.forEach((x,i)=>x.disabled=state[i]);}
         });
       };
     };
@@ -788,7 +793,7 @@
         $('#upo').textContent = 'x' + mult;
         $('#up-sub').innerHTML = 'шанс <b id="upc">' + ch.toFixed(1) + '%</b>';
         $('#upc2').textContent = ch.toFixed(2) + '%';
-        $('#upp').textContent = bt ? fm(Math.floor(bt * mult)) + ' 🪙' : '—';
+        $('#upp').textContent = bt ? fm(Math.floor(bt*Math.round(mult*100)/100)) + ' 🪙' : '—';
         $('#upw').setAttribute('stroke-dasharray', (C * ch / 100) + ' ' + C);
         $$('#upch button').forEach(function (b) { b.classList.toggle('on', +b.dataset.m === mult); });
         $('#upr').value = Math.round(mult * 10);
@@ -817,10 +822,10 @@
           var targetDeg = 1800 + r.roll * 3.6;
           needle.style.transition = 'transform 3.2s cubic-bezier(.1, .68, .08, 1)';
           needle.style.transform = 'rotate(' + targetDeg.toFixed(2) + 'deg)';
-          for (var i = 0; i < 8; i++) setTimeout(function () { snd('tick'); }, 220 + i * 320);
+          for (var i = 0; i < 8; i++) setTimeout(function () {if(needle.isConnected && !needle.closest('[hidden]'))snd('tick');}, 220 + i * 320);
           return new Promise(function (ok) { setTimeout(function () { ok(r); }, 3250); });
         }).then(function (r) {
-          mid.classList.add(r.won ? 'hit' : 'miss');
+          if(!mid.isConnected || mid.closest('[hidden]')){upBusy2=false;return;} mid.classList.add(r.won ? 'hit' : 'miss');
           $('#upx').textContent = r.won ? '+' + fm(r.win) : '✕';
           if (sub) sub.innerHTML = 'выпало <b>' + Number(r.roll).toFixed(1) + '%</b>';
           res('#m', r.win, bt);
@@ -1199,9 +1204,16 @@
     var PIP = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
     var FACE = [[0, 0], [0, -90], [-90, 0], [90, 0], [0, 90], [0, 180]];
 
-    // Isometric solid: the three panels share edges; no flattened CSS 3D layer in WebView.
-    function dieArt(top){const faces=[[2,3],[3,1],[1,2],[2,1],[1,3],[3,2]][top-1];return '<svg viewBox="0 0 90 94" aria-hidden="true">'+[['matrix(1 .50 -1 .50 45 3)',top,'#fff8e6'],['matrix(1 .50 0 1 7 22)',faces[0],'#dbbf96'],['matrix(1 -.50 0 1 45 41)',faces[1],'#ad8966']].map(([tr,n,color])=>'<g transform="'+tr+'"><rect width="38" height="38" rx="3" fill="'+color+'" stroke="#735847" stroke-width="1.4"/><rect x="2" y="2" width="34" height="34" rx="2" fill="none" stroke="#fff9"/>'+PIP[n].map(i=>'<circle cx="'+(10+i%3*9)+'" cy="'+(10+Math.floor(i/3)*9)+'" r="3.5" fill="'+(n===1?'#a52944':'#382e32')+'"/>').join('')+'</g>').join('')+'</svg>'}
-    function buildDiceCube(c){return '<div class="iso43 '+c+'">'+dieArt(c==='a'?1:5)+'</div>'}
+    function buildDiceCube(c) {
+      var h = '';
+      for (var f = 1; f <= 6; f++) {
+        h += '<div class="cf4 g' + f + '">';
+        for (var i = 0; i < 9; i++) h += '<i' + (PIP[f].indexOf(i) > -1 ? ' class="p"' : '') + '></i>';
+        h += '</div>';
+      }
+      return '<div class="dz ' + c + '"><div class="sd"></div><div class="sc"><div class="cb4">' + h + '</div></div></div>';
+    }
+
     G.dice.r = function () {
       var mode = 'under', t = 7, st = [[0, 0], [0, 0]];
       var ways = function (s) { return 6 - Math.abs(s - 7); };
@@ -1271,8 +1283,19 @@
           var r = await api('dice', { bet: b, mode: mode, target: t });
           var ds = [r.d1, r.d2];
 
-          await Promise.all($$('.iso43').map(async(z,i)=>{const motion=!matchMedia('(prefers-reduced-motion:reduce)').matches&&!document.documentElement.classList.contains('lite')&&z.animate;
-            if(motion){const a=z.animate([{transform:'translateY(0) rotate(0deg)'},{transform:'translateY(-32px) rotate('+ (i?-120:120) +'deg)',offset:.46},{transform:'translateY(0) rotate(0deg)'}],{duration:740,easing:'ease-in-out'});await Z(320);z.innerHTML=dieArt(ds[i]);await a.finished.catch(()=>{})}else z.innerHTML=dieArt(ds[i]);}));snd('tick');
+          $$('.dz').forEach(function (z) { z.classList.remove('thr'); void z.offsetWidth; z.classList.add('thr'); });
+          $$('.cb4').forEach(function (c, i) {
+            var k = ds[i] - 1;
+            st[i][0] += 1440;
+            st[i][1] += 1440 + i * 360;
+            c.style.transform = 'rotateX(' + (st[i][0] + FACE[k][0] - 18) + 'deg) rotateY(' + (st[i][1] + FACE[k][1] + 22) + 'deg)';
+          });
+
+          setTimeout(function () { snd('tick'); }, 650);
+          setTimeout(function () { snd('tick'); }, 1150);
+          setTimeout(function () { snd('tick'); }, 1650);
+
+          await Z(2350);
           var el = $('#roll');
           el.textContent = '🎲 ' + r.d1 + ' + ' + r.d2 + ' = ' + r.sum;
           var sumBtn = $('#sm button[data-s="' + r.sum + '"]');

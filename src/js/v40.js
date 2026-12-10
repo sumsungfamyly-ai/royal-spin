@@ -878,7 +878,7 @@
   function fmtDuelVal(type, v) {
     if (!v) return '—';
     if (type === 'chicken') return v.steps ? '🐔 ' + v.steps + ' пол. · x' + v.mult : '💥 сбита';
-    if (type === 'upgrader') return '<span class="dial43" style="--arc:'+((100-(cfg.edge||0))/v.mult)+'%"><b>×'+v.mult+'</b></span><small>'+(v.hit?'Попадание':'Мимо')+'</small>';
+    if (type === 'upgrader') return v.hit ? '✅ x' + v.mult : '✕ мимо (x' + (v.mult || 2) + ')';
     if (type === 'slots') return (v.reels || []).map(function (s) { return window.__slotSticker ? '<span class="duel-sl">' + window.__slotSticker(s) + '</span>' : s; }).join(' ') + (v.v ? ' · x' + v.v : ' · x0');
     if (type === 'roulette') return '<b class="rn ' + v.color + '">' + v.n + '</b>';
     if (type === 'plinko') return 'x' + v.mult;
@@ -905,8 +905,8 @@
       '<div class="dres ' + cls + '">' +
         '<small>⚔️ ' + esc2(w.name || 'Дуэль') + (w.bot ? ' · бот' : '') + '</small>' +
         '<h2>' + ttl + '</h2>' +
-        '<div class="dsum">' + (draw?'Баланс ±0':won?'Баланс +'+fm(w.paid-w.bet):'Баланс −'+fm(w.bet)) + '</div><p>Ставка '+fm(w.bet)+' · начислено '+fm(draw?w.bet:won?w.paid:0)+'</p>' + extra +
-        '<div class="dvs '+(t==='rps'?'hands43':t==='upgrader'?'rings43':'')+'">' +
+        '<div class="dsum">' + sum + '</div>' + extra +
+        '<div class="dvs">' +
           '<div><small>Ты</small><b>' + fmtDuelVal(t, myV) + '</b></div>' +
           '<span>VS</span>' +
           '<div><small>' + (w.bot ? 'Бот' : 'Соперник') + '</small><b>' + fmtDuelVal(t, opV) + '</b></div>' +
@@ -965,7 +965,6 @@
     };
     type === 'rps' ? chooseRps(go) : go();
   }
-  window.__duelFlow=duelFlow;
   function durakSearch() {
     saveSearch('dk');
     searchBox('Ищем соперника…', 'Дурак · подбираем игрока', function (setTxt) {
@@ -1009,7 +1008,7 @@
     { k: 'flip', e: '🪙', t: 'Монетка', f: 'duel', tag: 'ДУЭЛЬ' },
     { k: 'rps', e: '✊', t: 'Камень-ножницы-бумага', f: 'duel', tag: 'ДУЭЛЬ' },
     { k: 'plinko', e: '🔮', t: 'Плинко', f: 'duel', tag: 'ДУЭЛЬ' },
-    { k: 'crash', e: '🚀', t: 'Краш вдвоём', f: 'co', tag: 'ЭКИПАЖ' },
+    { k: 'crash', e: '🚀', t: 'Краш', f: 'duel', tag: 'ДУЭЛЬ' },
     { k: 'mines', e: '💣', t: 'Мины', f: 'duel', tag: 'ДУЭЛЬ' },
     { k: 'card', e: '🎴', t: 'Старшая карта', f: 'duel', tag: 'ДУЭЛЬ', cfgKey: 'duel' },
     { k: 'durak', e: '🃏', t: 'Дурак', f: 'dk', tag: 'ПАРТИЯ' },
@@ -1044,7 +1043,7 @@
     var s = ensureSection(); s.hidden = false;
     s.innerHTML =
       '<div class="oh-head"><h2>Онлайн-арена</h2><span class="oh-pill" id="olpill"></span></div>' +
-      '<p class="oh-note">Выбери игру и ставку: сервер найдёт живого игрока с такой же ставкой. Если за несколько секунд никого нет, подключится бот (он помечен). Победитель забирает весь банк, ничья возвращает ставки.</p>' +
+      '<p class="oh-note">Выбери игру и ставку: сервер найдёт живого игрока с такой же ставкой. Если за несколько секунд никого нет, подключится бот (он помечен). Победитель забирает банк за вычетом комиссии, ничья возвращает ставки.</p>' +
       '<div class="oh-grid" id="olg">' + ARENA.map(function (a) {
         var on = gameOn(a.cfgKey || a.k);
         var art = ART[a.k === 'card' ? 'duel' : a.k] || ('<span>' + a.e + '</span>');
@@ -1055,7 +1054,7 @@
       b.onclick = function () {
         var a = ARENA.filter(function (x) { return x.k === b.dataset.k; })[0];
         if (!gameOn(a.cfgKey || a.k)) return tg.showAlert('Игра временно отключена');
-        if(a.k==='crash')openGame('cocrash');else if (a.f === 'duel') duelFlow(a.k, a.t); else if (a.f === 'dk') durakFlow(); else if (a.f === 'mm') boardFlow(a.k); else openGame(a.k);
+        if (a.f === 'duel') duelFlow(a.k, a.t); else if (a.f === 'dk') durakFlow(); else if (a.f === 'mm') boardFlow(a.k); else openGame(a.k);
       };
     });
     paintCount(); paintFeed(); poll();

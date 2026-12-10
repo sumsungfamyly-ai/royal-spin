@@ -9,7 +9,7 @@ globalThis.fetch = async (url, options) => {
   requests.push({ url, body: JSON.parse(options.body) });
   return { json: async () => ({ result: 'OK' }) };
 };
-const { acquireLock, releaseLock, setManyIf } = await import('../lib/db.js?db-tests');
+const { acquireLock, releaseLock, setManyIf } = await import('./db.js?db-tests');
 
 test('conditional match write performs one Redis compare-and-set with all JSON values', async () => {
   const result = await setManyIf('match:one', '{"rev":1}', [
