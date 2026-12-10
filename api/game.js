@@ -1,10 +1,11 @@
+import {payouts as plPayouts} from '../lib/plinko51.js';
 import { plTable as PL, paid, diceQuote } from '../lib/arcade48.js';
 import crypto from 'crypto';
 import { allProfiles, getWithRaw, setManyIf, saveMany, expire, saveAchievement, savePair, get, set, setex, del, sadd, srem, smembers, mget, incr, lock, once, zadd, zclean, zcard, lpushtrim, lrange } from '../lib/db.js';
 import { verify, tg } from '../lib/tg.js';
 import { getSettings } from '../lib/settings.js';
 import { SHOP, SHOP_CATS } from '../lib/shop.js';
-import { BG, bbTray } from '../lib/board.js';
+import { BG, bbTray, BBS } from '../lib/board.js';
 import { BUILD } from '../lib/version.js';
 import { START as ELO0, league, eloPair } from '../lib/elo.js';
 import { botIdentity } from '../lib/names.js';
@@ -83,23 +84,28 @@ const dBeats = (d, a, tr) => (st(d) === st(a) ? rk(d) > rk(a) : st(d) === tr && 
 const dRanks = m => { const s = new Set(); for (const [x, y] of m.table) { s.add(rk(x)); if (y != null) s.add(rk(y)); } return s; };
 const dCanAdd = m => { const h = m.hands[m.att], rs = dRanks(m); return m.table.length < m.limit && h.some(c => rs.has(rk(c))); };
 const dFill = m => { for (const r of [m.att, other(m.att)]) while (m.hands[r].length < 6 && m.deck.length) m.hands[r].push(m.deck.pop()); };
-function dNew(id, a, b, bet) {
+function dTransfer(m, who, c) {
+  return m.variant === 'transfer' && m.phase === 'defend' && !m.taking && who !== m.att && m.turn === who &&
+    m.hands[who].includes(c) && m.table.length > 0 && m.table.every(([a,d]) => d == null && rk(a) === rk(c)) &&
+    m.table.length < Math.min(6, m.hands[m.att].length);
+}
+function dNew(id, a, b, bet, opt) {
   const deck = Array.from({ length: 36 }, (_, i) => i);
   for (let i = 35; i > 0; i--) { const j = rnd(i + 1); [deck[i], deck[j]] = [deck[j], deck[i]]; }
   const hands = { a: [], b: [] }; for (let i = 0; i < 6; i++) { hands.a.push(deck.pop()); hands.b.push(deck.pop()); }
   const trump = st(deck[0]), lt = h => Math.min(99, ...h.filter(c => st(c) === trump).map(rk));
   const la = lt(hands.a), lb = lt(hands.b), att = la < lb ? 'a' : lb < la ? 'b' : (rnd(2) ? 'a' : 'b');
   const now = Date.now();
-  return { id, a, b, bet, status: 'active', deck, hands, trump, table: [], att, turn: att, phase: 'attack', taking: false,
+  return { id, a, b, bet, status: 'active', variant:Number(opt)===1?'transfer':'throw', deck, hands, trump, table: [], att, turn: att, phase: 'attack', taking: false,
     limit: Math.min(6, hands[other(att)].length), w: null, rev: 1, last: 'Игра началась', t: now, mv: now };
 }
-function dEnd(m) {   // после раунда: добор, проверка победы; возвращает 'a' | 'b' | 'draw' | null
-  dFill(m); m.table = []; m.taking = false;
+function dEnd(m, nextAttacker) {   // после раунда: добор, проверка победы; возвращает 'a' | 'b' | 'draw' | null
+  dFill(m); m.att = m.turn = nextAttacker; m.botAt = 0; m.table = []; m.taking = false;
   if (!m.deck.length) { const ea = !m.hands.a.length, eb = !m.hands.b.length; if (ea && eb) return 'draw'; if (ea) return 'a'; if (eb) return 'b'; }
   m.limit = Math.min(6, m.hands[other(m.att)].length); m.phase = 'attack'; m.turn = m.att; return null;
 }
-function dBito(m) { m.last = 'Бито'; m.att = other(m.att); return dEnd(m); }
-function dTake(m) { const d = other(m.att); for (const [x, y] of m.table) { m.hands[d].push(x); if (y != null) m.hands[d].push(y); } m.last = 'Соперник взял карты'; return dEnd(m); }
+function dBito(m) { m.lastPair=m.table[m.table.length-1]?.slice(); m.last = 'Бито'; return dEnd(m, other(m.att)); }
+function dTake(m) { const d = other(m.att); for (const [x, y] of m.table) { m.hands[d].push(x); if (y != null) m.hands[d].push(y); } m.last = 'Взятие'; return dEnd(m, m.att); }
 function dMove(m, who, mv) {
   if (m.status !== 'active') throw new E('Игра окончена');
   if (m.turn !== who) throw new E('Сейчас не твой ход');
@@ -112,6 +118,9 @@ function dMove(m, who, mv) {
     if (m.table.length >= m.limit) throw new E('Больше карт подкидывать нельзя');
     mine(); m.table.push([c, null]); m.last = m.taking ? 'Подкинули ещё карту' : 'Атака';
     if (m.taking) { if (!dCanAdd(m)) res = dTake(m); } else { m.phase = 'defend'; m.turn = def; }
+  } else if (mv.k === 'transfer') {
+    if (!dTransfer(m,who,c)) throw new E('Этой картой нельзя перевести');
+    mine(); m.table.push([c,null]); m.turn=m.att; m.att=who; m.limit=Math.min(6,m.hands[m.turn].length); m.last='Перевод';
   } else if (mv.k === 'defend') {
     if (who !== def || m.phase !== 'defend') throw new E('Сейчас нельзя отбиваться');
     const i = Number(mv.i), pr = m.table[i]; if (!pr || pr[1] != null) throw new E('Эту карту уже отбили');
@@ -130,13 +139,13 @@ function dMove(m, who, mv) {
   m.rev++; m.mv = Date.now(); return res;
 }
 function dView(m, role) {
-  const opp = other(role), hand = [...m.hands[role]].sort((x, y) => x - y), legal = { atk: [], def: {} };
+  const opp = other(role), hand = [...m.hands[role]].sort((x, y) => x - y), legal = { atk: [], def: {}, transfer:m.status==='active'?hand.filter(c=>dTransfer(m,role,c)):[] };
   if (m.status === 'active' && m.turn === role) {
     if (role === m.att) legal.atk = hand.filter(c => (!m.table.length || dRanks(m).has(rk(c))) && m.table.length < m.limit);
     else for (const c of hand) { const ix = []; m.table.forEach((pr, i) => { if (pr[1] == null && dBeats(c, pr[0], m.trump)) ix.push(i); }); if (ix.length) legal.def[c] = ix; }
   }
   return { id: m.id, status: m.status, bet: m.bet, role, oppId: m[opp], oppN: m.hands ? m.hands[opp].length : 0, hand, table: m.table, deckN: m.deck ? m.deck.length : 0,
-    trump: m.trump, trumpCard: m.deck && m.deck.length ? m.deck[0] : null, att: m.att, turn: m.turn, phase: m.phase, taking: m.taking, limit: m.limit,
+    lastPair:m.last==='Бито'?m.lastPair:null, variant:m.variant || 'throw', trump: m.trump, trumpCard: m.deck && m.deck.length ? m.deck[0] : null, att: m.att, turn: m.turn, phase: m.phase, taking: m.taking, limit: m.limit,
     w: m.w, last: m.last, rev: m.rev, mv: m.mv, legal, bot: m.b === 'bot', bw: m.b === 'bot' && m.status === 'active' && m.turn === 'b' ? Math.max(0, (m.botAt || 0) - Date.now()) : 0 };
 }
 class E extends Error { constructor(m, c = 400) { super(m); this.code = c; } }
@@ -205,6 +214,7 @@ function botNext(m) {
     const cheap = ok.filter(c => st(c) !== tr && (m.taking || rk(c) <= 10));
     return cheap.length ? { k: 'attack', c: cheap[0] } : { k: 'pass' };
   }
+  const shift=h.find(c=>dTransfer(m,'b',c)); if(shift!=null) return {k:'transfer',c:shift};
   const open = m.table.map((x, i) => [x[0], i]).filter((_, i) => m.table[i][1] == null), left = [...h]; let trumps = 0;
   for (const [a, i] of open) {
     const opts = left.filter(c => dBeats(c, a, tr)).sort((x, y) => bCost(x, tr) - bCost(y, tr));
@@ -233,7 +243,7 @@ const bgView = (m, role) => {
   const E_ = BG[m.game], my = m.status === 'active' && m.turn === role, st = m.st || {}, ch = chatOf(m, role);
   return { chat: ch.list, cn: ch.n, ty: ch.ty, id: m.id, game: m.game, status: m.status, bet: m.bet, role, w: m.w, rev: m.rev, turn: m.turn, mv: m.mv, pay: m.pay, mult: m.mult, rx: m.rx || null, elo: m.eloD || null, mm: !!m.mm, coop: !!E_.coop, free: !!E_.free, opt: m.opt, oppId: role === 'a' ? m.b : m.a, st: E_.coop ? (m.st ? E_.pub(m.st, m.status === 'done') : null) : m.game === 'checkers' ? { bd: st.bd, last: st.last, q: st.q } : m.game === 'chess' ? (m.st ? E_.pub(st) : null) : { g: st.g, last: st.last }, legal: my && !E_.coop ? (m.game === 'checkers' ? E_.legal(st, role).map(x => ({ p: x.p, c: x.c })) : E_.legal(st, role)) : [] };
 };
-const BBS = [[[0,0]],[[0,0],[0,1]],[[0,0],[1,0]],[[0,0],[0,1],[0,2]],[[0,0],[1,0],[2,0]],[[0,0],[0,1],[1,0],[1,1]],[[0,0],[0,1],[0,2],[1,0],[1,1],[1,2],[2,0],[2,1],[2,2]],[[0,0],[1,0],[1,1]],[[0,0],[0,1],[1,0]],[[0,0],[0,1],[0,2],[0,3]],[[0,0],[1,0],[2,0],[3,0]],[[0,0],[0,1],[1,1]],[[0,1],[1,0],[1,1]],[[0,0],[1,0],[2,0],[2,1]],[[0,0],[0,1],[0,2],[1,0]]];
+
 const bbFits = (bd, s, x, y) => BBS[s].every(([r, c]) => { const R = y + r, C = x + c; return R >= 0 && R < 8 && C >= 0 && C < 8 && !bd[R * 8 + C]; });
 const bbAny = (bd, pcs) => pcs.some(s => s !== null && bd.some((_, i) => bbFits(bd, s, i % 8, (i / 8) | 0)));
 const bbMult = (sc, e) => Math.min(25, Math.floor(sc / 150 * (1 - e / 100) * 100) / 100);
@@ -651,10 +661,9 @@ export default async function handler(req, res) {
       out = { result: won ? b.side : b.side === 'heads' ? 'tails' : 'heads', win };
     } else if (a === 'plinko') {
       on('plinko'); const risk=b.risk??'mid'; if(!['low','mid','high'].includes(risk)) throw new E('Неизвестный риск');
-      if(b.edge!=null && b.edge!==S.edge) {out={reprice:true,edge:S.edge};} else {
-      const bt=stake(b.bet);p.balance-=bt;
-      const path = Array.from({ length: 12 }, () => rnd(2)), slot = path.reduce((x, y) => x + y, 0), mult = PL(risk, S.edge)[slot], win = paid(bt,mult);
-      p.balance += win; await settle('plinko', bt, win); out = { path, slot, mult, win, bet:bt, risk }; }
+      const bt=stake(b.bet);if(b.table!=='fair51')throw new E('Таблица Плинко обновилась. Обнови приложение — ставка не списана.',409);
+      const table=plPayouts(risk,bt),path=Array.from({length:12},()=>rnd(2)),slot=path.reduce((a,b)=>a+b,0),win=table[slot];
+      p.balance+=win-bt;await settle('plinko',bt,win);out={path,slot,win,mult:win/bt,bet:bt,risk};
     } else if (a === 'bb_state') {
       out = { bb: p.bb ? { bd: p.bb.bd, pcs: p.bb.pcs, sc: p.bb.sc, bet: p.bb.bet, mult: bbMult(p.bb.sc, S.edge) } : null };
     } else if (a === 'bb_start') {
@@ -663,8 +672,8 @@ export default async function handler(req, res) {
     } else if (a === 'bb_move' || a === 'bb_cash') {
       on('blockblast'); const g = p.bb; if (!g) throw new E('Нет активной игры'); let over = a === 'bb_cash';
       if (!over) {
-        const k = Math.floor(Number(b.i)), x = Math.floor(Number(b.x)), y = Math.floor(Number(b.y)), s = g.pcs[k];
-        if (!(k >= 0 && k < 3) || s === null || s === undefined || !bbFits(g.bd, s, x, y)) throw new E('Сюда нельзя');
+        const {i:k,x,y}=b,s=g.pcs[k];
+        if (![k,x,y].every(Number.isInteger)||!(k >= 0 && k < 3) || s === null || s === undefined || !bbFits(g.bd, s, x, y)) throw new E('Сюда нельзя');
         BBS[s].forEach(([r, c]) => { g.bd[(y + r) * 8 + x + c] = 1 + (s % 6); }); g.sc += BBS[s].length; g.pcs[k] = null;
         const rows = [], cols = []; for (let n = 0; n < 8; n++) { if (g.bd.slice(n * 8, n * 8 + 8).every(Boolean)) rows.push(n); if ([0,1,2,3,4,5,6,7].every(r => g.bd[r * 8 + n])) cols.push(n); }
         const ln = rows.length + cols.length; rows.forEach(r => { for (let c = 0; c < 8; c++) g.bd[r * 8 + c] = 0; }); cols.forEach(c => { for (let r = 0; r < 8; r++) g.bd[r * 8 + c] = 0; }); g.sc += 10 * ln * ln;
@@ -716,8 +725,8 @@ export default async function handler(req, res) {
       p.balance -= bt; const ms = new Set(); while (ms.size < cnt) ms.add(rnd(25));
       p.mines = { bet: bt, cnt, mines: [...ms], open: [] }; out = { started: true };
     } else if (a === 'mines_open') {
-      const x = p.mines, i = Math.floor(Number(b.i)); if (!x) throw new E('Раунд не начат');
-      if (!(i >= 0 && i < 25) || x.open.includes(i)) throw new E('Нельзя открыть');
+      const x = p.mines, i = b.i; if (!x) throw new E('Раунд не начат');
+      if (!Number.isInteger(i)||!(i >= 0 && i < 25) || x.open.includes(i)) throw new E('Нельзя открыть');
       if (x.mines.includes(i)) { await settle('mines', x.bet, 0); p.mines = null; out = { boom: true, mines: x.mines }; }
       else {
         x.open.push(i); const mult = minesMult(x.cnt, x.open.length, S.edge);
@@ -816,14 +825,14 @@ export default async function handler(req, res) {
       const t = await xload(id); if (t) t.friends = t.friends.filter(x => x !== me);
     } else if (a === 'durak_bot') {
       on('durak'); const bt = stake(b.bet); p.balance -= bt;
-      const m = dNew(crypto.randomBytes(4).toString('hex'), me, 'bot', bt); if (m.turn === 'b') m.botAt = Date.now() + 2000 + rnd(1200);
+      const m = dNew(crypto.randomBytes(4).toString('hex'), me, 'bot', bt, b.opt); if (m.turn === 'b') m.botAt = Date.now() + 2000 + rnd(1200);
       p.dq = [...p.dq, m.id].slice(-20); await set('durak:' + m.id, m); out = { durakId: m.id };
     } else if (a === 'duel_create' && b.type === 'durak') {
       on('durak'); const id = String(b.friend);
       if (!p.friends.includes(id)) throw new E('Играть можно только с друзьями');
       const bt = stake(b.bet), t = await xload(id); if (!t) throw new E('Игрок не найден');
       p.balance -= bt;
-      const m = { id: crypto.randomBytes(4).toString('hex'), a: me, b: id, bet: bt, status: 'pending', w: null, rev: 1, t: Date.now(), mv: Date.now() };
+      const m = { id: crypto.randomBytes(4).toString('hex'), a: me, b: id, bet: bt, opt:Number(b.opt)===1?1:0, status: 'pending', w: null, rev: 1, t: Date.now(), mv: Date.now() };
       await set('durak:' + m.id, m); p.dq = [...p.dq, m.id].slice(-20); t.dq = [...t.dq, m.id].slice(-20);
       try { await tg('sendMessage', { chat_id: id, text: `🃏 ${p.nick || p.name} зовёт тебя сыграть в Дурака! Ставка: ${bt} 🪙`, reply_markup: { inline_keyboard: [[{ text: '🃏 Открыть', web_app: { url: process.env.APP_URL || `https://${req.headers.host}` } }]] } }); } catch {}
       out = { msg: 'Вызов в Дурака отправлен', durakId: m.id };
@@ -848,7 +857,7 @@ export default async function handler(req, res) {
       } else if (a === 'durak_accept') {
         if (m.status !== 'pending' || m.b !== me) throw new E('Нельзя принять');
         if (m.bet > p.balance) throw new E('Недостаточно фишек');
-        p.balance -= m.bet; Object.assign(m, dNew(m.id, m.a, m.b, m.bet));
+        p.balance -= m.bet; Object.assign(m, dNew(m.id, m.a, m.b, m.bet, m.opt));
       } else if (a === 'durak_move') {
         const r = dMove(m, role, b.mv || {}); if (r) await finish(r); else if (m.b === 'bot' && m.turn === 'b') m.botAt = Date.now() + botDelay();
       } else if (a === 'durak_bot_tick') {
@@ -1200,7 +1209,7 @@ export default async function handler(req, res) {
           opp: { id: oid, nick: nm.n, avatar: nm.av, bot: oid === 'bot' }, hist: o.hist || [], exp: o.exp, now, start: o.start || null, why: o.why || '', opt: o.opt || 0, declinedByMe: o.dby === me };
       };
       const checkGame = g => { if (!OF_GAMES.includes(g)) throw new E('Неизвестная игра'); on(cfgKey(g)); };
-      const betOk = v => { v = Math.floor(Number(v)); if (!(v >= S.minBet && v <= S.maxBet)) throw new E(betRange(S)); return v; };
+      const betOk = v => { v = Number(v); if (!Number.isSafeInteger(v) || !(v >= S.minBet && v <= S.maxBet)) throw new E(betRange(S)); return v; };
       // старт партии: ставки списываются у обоих только сейчас
       const startMatch = async (o, A, B) => {
         if (A.balance < o.bet) throw new E((A === p ? 'У тебя' : 'У соперника') + ' не хватает фишек на ставку ' + o.bet);
@@ -1214,7 +1223,7 @@ export default async function handler(req, res) {
           await set('bg:' + id, m); A.bgq = [...(A.bgq || []), id].slice(-20); if (B) B.bgq = [...(B.bgq || []), id].slice(-20);
           o.start = { kind: 'bg', game: g, id };
         } else if (g === 'durak') {
-          const m = dNew(id, aId, bId, o.bet); if (bot && m.turn === 'b') m.botAt = now + 2000 + rnd(1200);
+          const m = dNew(id, aId, bId, o.bet, o.opt); if (bot && m.turn === 'b') m.botAt = now + 2000 + rnd(1200);
           await set('durak:' + id, m); A.dq = [...(A.dq || []), id].slice(-20); if (B) B.dq = [...(B.dq || []), id].slice(-20);
           o.start = { kind: 'durak', game: g, id };
         } else {
@@ -1229,7 +1238,7 @@ export default async function handler(req, res) {
       const linkOf = (P, id) => { P.ofq = [...(P.ofq || []).filter(x => x !== id), id].slice(-20); };
       const qKey = g => 'oq:' + g;
       const qClear = async (g, id) => { await srem(qKey(g), id); await del('oqe:' + id); await del('oqh:' + id); };
-      const qFind = async g => { for (const id of await smembers(qKey(g))) { if (id === me) continue; const q = await get('oqe:' + id); if (!q || q.game !== g) { await srem(qKey(g), id); continue; } if (now - q.t > 6 * MMW || !(await get('oqh:' + id))) continue; return { id, q }; } return null; };
+      const qFind = async (g,opt) => { for (const id of await smembers(qKey(g))) { if (id === me) continue; const q = await get('oqe:' + id); if (!q || q.game !== g) { await srem(qKey(g), id); continue; } if (g==='durak' && Number(q.opt||0)!==Number(opt||0)) continue; if (now - q.t > 6 * MMW || !(await get('oqh:' + id))) continue; return { id, q }; } return null; };
       if (a === 'of_send') {
         const g = String(b.game); checkGame(g); const bt = betOk(b.bet), fid = String(b.friend);
         if (!p.friends.includes(fid)) throw new E('Играть можно только с друзьями');
@@ -1243,18 +1252,18 @@ export default async function handler(req, res) {
         const g = String(b.game); checkGame(g); if (OF_COOP.includes(g)) throw new E('В эту игру можно играть только с другом');
         const bt = betOk(b.bet); if (bt > p.balance) throw new E('Недостаточно фишек: у тебя ' + p.balance);
         const old = await get('oqe:' + me); if (old) await qClear(old.game, me);
-        await ofLock('q:' + g); const best = await qFind(g);
+        await ofLock('q:' + g); const best = await qFind(g, b.opt);
         if (best) {
           const W = await xload(best.id); await qClear(g, best.id);
           if (!W) throw new E('Соперник ушёл, попробуй ещё раз');
-          const wb = best.q.bet, o = { id: crypto.randomBytes(5).toString('hex'), game: g, mode: 'online', t: now, upd: now, exp: now + OF_ONLINE_TTL, names: { [me]: nameOf(p), [best.id]: nameOf(W) }, opt: 0 };
+          const wb = best.q.bet, o = { id: crypto.randomBytes(5).toString('hex'), game: g, mode: 'online', t: now, upd: now, exp: now + OF_ONLINE_TTL, names: { [me]: nameOf(p), [best.id]: nameOf(W) }, opt: best.q.opt || 0 };
           if (wb === bt) { Object.assign(o, { from: best.id, to: me, bet: bt, first: bt, by: best.id, hist: [{ by: 'from', bet: bt }] }); try { await startMatch(o, W, p); } catch (e) { o.status = 'declined'; o.why = e.message; } }
           else if (bt > wb) Object.assign(o, { from: best.id, to: me, bet: wb, first: wb, by: best.id, status: 'open', hist: [{ by: 'from', bet: wb }], why: 'Соперник ставит меньше, чем ты хотел' });
           else Object.assign(o, { from: me, to: best.id, bet: bt, first: bt, by: me, status: 'open', hist: [{ by: 'from', bet: bt }], why: 'Ты ставишь меньше, чем хотел соперник' });
           linkOf(p, o.id); linkOf(W, o.id); await saveOf(o); out = { offer: ofView(o) };
         } else {
           const w = Math.round(MMW * (0.75 + Math.random() * 0.5));
-          await Promise.all([set('oqe:' + me, { game: g, bet: bt, t: now, w }), sadd(qKey(g), me), setex('oqh:' + me, 1, 8)]); out = { queued: { game: g, bet: bt, left: Math.ceil(w / 1000) } };
+          await Promise.all([set('oqe:' + me, { game: g, opt:g==='durak'&&Number(b.opt)===1?1:0, bet: bt, t: now, w }), sadd(qKey(g), me), setex('oqh:' + me, 1, 8)]); out = { queued: { game: g, bet: bt, left: Math.ceil(w / 1000) } };
         }
       } else if (a === 'of_bot') {
         const g = String(b.game); checkGame(g); if (OF_COOP.includes(g)) throw new E('В эту игру можно играть только с другом');
@@ -1277,17 +1286,17 @@ export default async function handler(req, res) {
           else {
             await ofLock('q:' + q.game); q = await get('oqe:' + me);
             if (q) {
-              const best = await qFind(q.game);
+              const best = await qFind(q.game, q.opt);
               await qClear(q.game, me);
               if (best) {
                 const W = await xload(best.id); await qClear(q.game, best.id);
-                const o = { id: crypto.randomBytes(5).toString('hex'), game: q.game, mode: 'online', t: now, upd: now, exp: now + OF_ONLINE_TTL, names: { [me]: nameOf(p), [best.id]: nameOf(W) }, opt: 0 };
+                const o = { id: crypto.randomBytes(5).toString('hex'), game: q.game, mode: 'online', t: now, upd: now, exp: now + OF_ONLINE_TTL, names: { [me]: nameOf(p), [best.id]: nameOf(W) }, opt: best.q.opt || 0 };
                 if (best.q.bet === q.bet) { Object.assign(o, { from: best.id, to: me, bet: q.bet, first: q.bet, by: best.id, hist: [{ by: 'from', bet: q.bet }] }); try { await startMatch(o, W, p); } catch (e) { o.status = 'declined'; o.why = e.message; } }
                 else if (q.bet > best.q.bet) Object.assign(o, { from: best.id, to: me, bet: best.q.bet, first: best.q.bet, by: best.id, status: 'open', hist: [{ by: 'from', bet: best.q.bet }], why: 'Соперник ставит меньше, чем ты хотел' });
                 else Object.assign(o, { from: me, to: best.id, bet: q.bet, first: q.bet, by: me, status: 'open', hist: [{ by: 'from', bet: q.bet }], why: 'Ты ставишь меньше, чем хотел соперник' });
                 linkOf(p, o.id); linkOf(W, o.id); await saveOf(o); keep.push(o);
               } else {
-                const bn = botIdentity(p.nick || p.name, AV), o = { id: crypto.randomBytes(5).toString('hex'), game: q.game, mode: 'online', from: 'bot', to: me, bet: q.bet, first: q.bet, by: 'bot', t: now, upd: now, exp: now, hist: [{ by: 'from', bet: q.bet }], names: { [me]: nameOf(p), bot: { n: bn.nick, av: bn.avatar } }, opt: 0 };
+                const bn = botIdentity(p.nick || p.name, AV), o = { id: crypto.randomBytes(5).toString('hex'), game: q.game, mode: 'online', from: 'bot', to: me, bet: q.bet, first: q.bet, by: 'bot', t: now, upd: now, exp: now, hist: [{ by: 'from', bet: q.bet }], names: { [me]: nameOf(p), bot: { n: bn.nick, av: bn.avatar } }, opt: q.opt || 0 };
                 try { await startMatch(o, p, null); } catch (e) { o.status = 'declined'; o.why = e.message; }
                 linkOf(p, o.id); await saveOf(o); keep.push(o);
               }
@@ -1331,7 +1340,7 @@ export default async function handler(req, res) {
         if (a === 'pv_act' && !m.res) { try { pvAct(m, role, String(b.act || ''), b.inp || {}, ctx, now); } catch (e) { throw new E(e.message || 'Нельзя'); } }
         if (a === 'pv_resign' && m.status === 'active' && !m.res) { m.res = role === 'a' ? 'b' : 'a'; m.resigned = role; m.rev++; }
         if (m.res && m.status === 'active') {
-          const A = await xload(m.a), B = m.b === 'bot' ? null : await xload(m.b), pot = m.bet * 2, fee = Math.floor(pot * S.duelFee / 100), w = m.res; let paid = 0;
+          const A = await xload(m.a), B = m.b === 'bot' ? null : await xload(m.b), pot = m.bet * 2, fee = m.fee ?? Math.floor(pot * S.duelFee / 100), w = m.res; let paid = 0;
           m.status = 'done'; m.w = w; m.rev++; m.mv = now;
           if (w === 'draw') { A.balance += m.bet; if (B) B.balance += m.bet; paid = m.bet; }
           else { paid = pot - fee; const W = w === 'a' ? A : B; if (W) { W.balance += paid; W.wins++; W.duelWins = (W.duelWins || 0) + 1; W.biggest = Math.max(W.biggest, paid); } }

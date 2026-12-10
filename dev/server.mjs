@@ -46,7 +46,7 @@ function initData(id, name = 'Dev' + id) {
   const key = crypto.createHmac('sha256', 'WebAppData').update(TOKEN).digest();
   p.set('hash', crypto.createHmac('sha256', key).update(str).digest('hex')); return p.toString();
 }
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.json': 'application/json' };
+const MIME = { '.svg':'image/svg+xml', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.json': 'application/json' };
 const mods = {};
 http.createServer(async (q, s) => {
   const u = new URL(q.url, 'http://x'); let p = decodeURIComponent(u.pathname);
