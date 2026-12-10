@@ -27,7 +27,7 @@
    <p><button id="mbtn">Добавить в рейтинг</button> <button class="s" id="mcn" hidden>Отмена</button> <span id="mmsg" class="sm2"></span></p><div class="list" id="lbm"></div></div></div>
  <div id="gm" class="tab" hidden>
   <div class="panel"><h3>Включённые игры</h3><div class="sw" id="gt"></div></div>
-  <div class="panel"><div class="row"><div><label>Шанс выигрыша в монетке, %</label><input id="flipChance" type="number" step="0.1"></div><div><label>Комиссия казино (кости, краш, дуэли), %</label><input id="edge" type="number" step="0.1"></div><div><label>Комиссия дуэлей, %</label><input id="duelFee" type="number" step="0.1"></div></div>
+  <div class="panel"><div class="row"><div><label>Шанс выигрыша в монетке, %</label><input id="flipChance" type="number" step="0.1"></div><div><label>Комиссия казино (кости, краш, дуэли), %</label><input id="edge" type="number" step="0.1"></div><div><label>Комиссия турниров, %</label><input id="duelFee" type="number" step="0.1"></div></div>
    <label>Символы слотов (s — символ, w — частота, m — множитель за 3 одинаковых)</label><textarea id="symbols" style="min-height:190px"></textarea>
    <p><button class="sv">Сохранить</button><span class="sm2"></span></p></div></div>
  <div id="pr" class="tab" hidden>
@@ -35,7 +35,7 @@
   <div class="panel"><h3>Промокоды</h3><div class="list" id="pl"></div></div></div>
  <div id="br" class="tab" hidden><div class="panel"><h3>Сообщение всем игрокам</h3><p style="margin:0 0 6px;color:var(--mu);font-size:14px">Отправится через бота каждому игроку.</p><textarea id="bt" placeholder="Текст рассылки"></textarea><p><button id="bs">📣 Отправить</button> <span id="bm" class="sm2"></span></p></div></div>
  <div id="se" class="tab" hidden><div class="panel"><label style="margin-top:0">Приветствие бота (/start)</label><textarea id="welcome"></textarea>
-  <div class="row"><div><label>Цена платной попытки колеса</label><input id="wheelCost" type="number"></div><div><label>Бонус за приглашённого</label><input id="refBonus" type="number"></div><div><label>Стартовый баланс</label><input id="startBalance" type="number"></div><div><label>Ежедневный бонус</label><input id="dailyBonus" type="number"></div><div><label>Мин. ставка</label><input id="minBet" type="number"></div><div><label>Макс. ставка (1000000000 = без ограничения, только баланс)</label><input id="maxBet" type="number"></div></div>
+  <div class="row"><div><label>Цена платной попытки колеса</label><input id="wheelCost" type="number"></div><div><label>Бонус за приглашённого</label><input id="refBonus" type="number"></div><div><label>Стартовый баланс</label><input id="startBalance" type="number"></div><div><label>Ежедневный бонус</label><input id="dailyBonus" type="number"></div><div><label>Мин. ставка</label><input id="minBet" type="number"></div><div><label>Макс. ставка</label><input id="maxBet" type="number"></div></div>
   <label>FAQ: вопросы и ответы (JSON: q — вопрос, a — ответ)</label><textarea id="faq" style="min-height:240px"></textarea>
   <p><button class="sv">Сохранить</button><span class="sm2"></span></p></div></div>
 </main></div>
@@ -44,7 +44,7 @@
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const f=n=>Number(n).toLocaleString('ru'),sleep=ms=>new Promise(z=>setTimeout(z,ms));
-const GN={chess:'♞ Шахматы',sector:'Русская рулетка',slots:'🎰 Слоты',flip:'🪙 Монетка',dice:'🎲 Кости',roulette:'🎡 Рулетка',crash:'🚀 Краш',mines:'💣 Мины',blackjack:'🃏 Блэкджек',rps:'✊ КНБ',hilo:'🔺 Хай-Лоу',durak:'🃏 Дурак',plinko:'🔮 Плинко',checkers:'♟️ Шашки',connect4:'🔴 Четыре в ряд',coblast:'🧩 Блок Бласт вдвоём',comines:'💣 Мины вдвоём',blockblast:'🧩 Блок Бласт',wheel:'🎁 Колесо',duel:'⚔️ Дуэли',upgrader:'⬆️ Апгрейдер',chicken:'🐔 Курица'};
+const GN={slots:'🎰 Слоты',flip:'🪙 Монетка',dice:'🎲 Кости',roulette:'🎡 Рулетка',crash:'🚀 Краш',mines:'💣 Мины',blackjack:'🃏 Блэкджек',rps:'✊ КНБ',hilo:'🔺 Хай-Лоу',durak:'🃏 Дурак',plinko:'🔮 Плинко',checkers:'♟️ Шашки',connect4:'🔴 Четыре в ряд',coblast:'🧩 Блок Бласт вдвоём',comines:'💣 Мины вдвоём',blockblast:'🧩 Блок Бласт',wheel:'🎁 Колесо',duel:'⚔️ Дуэли',upgrader:'⬆️ Апгрейдер',chicken:'🐔 Курица'};
 const TABS=[['st','📊','Дашборд'],['us','👥','Игроки'],['lb','🏆','Рейтинг'],['gm','🎮','Игры'],['pr','🎟','Промокоды'],['br','📣','Рассылка'],['se','⚙️','Настройки']];
 const TGW=window.Telegram&&Telegram.WebApp;let T=localStorage.tk||'',INIT=(TGW&&TGW.initData)||'',cur='st';
 try{TGW&&TGW.ready();TGW&&TGW.expand()}catch(e){}
