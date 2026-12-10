@@ -4,9 +4,6 @@
 //   src/index.html                      — шаблон страницы
 // Результат: public/app.js, public/app.css, public/index.html, lib/version.js
 // Запуск: npm install --no-save esbuild && npm run build:assets
-// v45: js/v45lib.js (графика игр: карты, кубики, слоты, рулетка, колесо, плинко, монета, курица), js/v45.js (одиночные Блэкджек, Хай-Лоу, Кости, исправление слотов), css/v45.css
-// v44: слой js/v44.js (слоты, карты Дурака, выбор режима) и css/v44.css; дуэли по очереди с ботом в js/v43pv.js и lib/pv.js
-// v43: слои js/v43*.js (вызовы, дуэли пополам, шахматы, револьвер, монетка, рефералка, фокус) и css/v43.css
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
@@ -18,7 +15,7 @@ try { esbuild = require('esbuild'); } catch { try { esbuild = require('/opt/npm-
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const SRC = path.join(root, 'src'), PUB = path.join(root, 'public');
-const JS_LAYERS = ['js/v40.js', 'js/v41.js','js/chess42.js','js/v42.js','js/v43.js','js/v45lib.js','js/v43pv.js','js/v43games.js','js/v43chess.js','js/v43ui.js','js/v44.js','js/v45.js','js/v46.js'], CSS_LAYERS = ['css/v40.css', 'css/v41.css','css/v42.css','css/v43.css','css/v44.css','css/v45.css','css/v46.css','css/v48.css'];
+const JS_LAYERS = ['js/v40.js', 'js/v41.js','js/chess42.js','js/v42.js','js/v43.js'], CSS_LAYERS = ['css/v40.css', 'css/v41.css','css/v42.css','css/v43.css'];
 const rd = f => fs.readFileSync(path.join(SRC, f), 'utf8');
 const h8 = s => crypto.createHash('sha256').update(s).digest('hex').slice(0, 8);
 
@@ -32,8 +29,7 @@ const apiBuild = h8(backend.map(f => f + '\n' + fs.readFileSync(path.join(root, 
 const verFile = path.join(root, 'lib/version.js'), verSrc = `// Создаётся скриптом scripts/build.mjs, руками не править\nexport const BUILD = '${apiBuild}';\n`;
 if (!fs.existsSync(verFile) || fs.readFileSync(verFile, 'utf8') !== verSrc) fs.writeFileSync(verFile, verSrc);
 
-const solo48 = esbuild.buildSync({entryPoints:[path.join(SRC,'js/v48.mjs')], bundle:true, write:false,format:'iife',target:'es2020',minify:true}).outputFiles[0].text;
-const jsFinal = `window.__EXPECT="${apiBuild}";` + rd('base/app.base.js') + '\n;' + layers + '\n;' + solo48;
+const jsFinal = `window.__EXPECT="${apiBuild}";` + rd('base/app.base.js') + '\n;' + layers;
 for (const f of fs.readdirSync(PUB)) if (/^app\.[0-9a-f]{8}\.(css|js)$/.test(f)) fs.unlinkSync(path.join(PUB, f));   // старые копии с хешем в имени
 fs.writeFileSync(path.join(PUB, 'app.css'), cssOut); fs.writeFileSync(path.join(PUB, 'app.js'), jsFinal);
 const html = rd('index.html').replace('{{CSS_V}}', h8(cssOut)).replace('{{JS_V}}', h8(jsFinal));

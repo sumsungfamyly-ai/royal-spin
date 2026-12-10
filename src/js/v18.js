@@ -18,7 +18,7 @@ function friendPick(cb){api('social').then(function(r){var fs=(r.friends||[]).ma
 var LG=[[1500,'Алмаз','💎'],[1300,'Платина','🔷'],[1100,'Золото','🥇'],[900,'Серебро','🥈'],[0,'Бронза','🥉']];
 function lg(r){for(var i=0;i<LG.length;i++)if(r>=LG[i][0])return LG[i];return LG[4]}
 var timer=null,mmT=null;function stop(){clearInterval(timer);timer=null;clearInterval(mmT);mmT=null}
-function eloSheet(key){api('elo_top',{game:key}).then(function(r){var h='<h3>🏆 Рейтинг: '+INFO[key].t+'</h3><div class="myid">Ты: '+r.rating.lg.i+' <b>'+r.rating.r+'</b> · '+r.rating.lg.n+(r.rating.rank?' · место '+r.rating.rank:'')+'</div>';
+function eloSheet(key){api('elo_top',{game:key}).then(function(r){var h='<h3>🏆 Рейтинг: '+INFO[key].t+'</h3><div class="myid">Ты: '+r.me.lg.i+' <b>'+r.me.r+'</b> · '+r.me.lg.n+(r.me.rank?' · место '+r.me.rank:'')+'</div>';
  h+=r.top.length?r.top.map(function(u,i){return'<div class="bgr"><b style="width:26px">'+(i+1)+'</b><span class="av">'+esc(u.avatar||'😎')+'</span><div><b>'+esc(u.nick)+'</b><small>'+u.lg.i+' '+u.lg.n+' · игр '+u.g+'</small></div><span class="bd'+(String(u.id)==String(M().id)?' my':'')+'">'+u.r+'</span></div>'}).join(''):'<small>Пока никто не сыграл рейтинговую партию. Найди соперника и стань первым.</small>';
  box(h)}).catch(function(e){tg.showAlert(e.message)})}
 function search(key,bet){stop();var I=INFO[key];$('#gbody').innerHTML='<div class="card bgsr" id="bgsr"><div class="mmsp"></div><h3>Ищем соперника…</h3><p id="bgsl">'+I.i+' '+I.t+' · ставка '+fmt(bet)+'</p><button class="go sec2" id="bgsc">Отменить поиск</button></div>';

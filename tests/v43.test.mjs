@@ -1,110 +1,13 @@
-// node --test tests/v43.test.mjs — рефералы, вызовы со встречной ставкой, дуэли «экран пополам», шахматы онлайн, револьвер
-import test from 'node:test'; import assert from 'node:assert/strict'; import crypto from 'node:crypto'; import { spawn } from 'node:child_process'; import { once } from 'node:events';
-import { allMoves } from '../lib/chess.js';
-const port = 20386; let proc;
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-const call = async (id, action, data = {}, ref = '') => {
-  const p = new URLSearchParams({ auth_date: String(Math.floor(Date.now() / 1000)), user: JSON.stringify({ id, first_name: 'U' + id }) }); if (ref) p.set('start_param', 'ref_' + ref);
-  const key = crypto.createHmac('sha256', 'WebAppData').update('dev:token').digest();
-  p.set('hash', crypto.createHmac('sha256', key).update([...p].map(([k, v]) => k + '=' + v).sort().join('\n')).digest('hex'));
-  for (let i = 0; i < 5; i++) { const r = await (await fetch(`http://localhost:${port}/api/game`, { method: 'POST', body: JSON.stringify({ action, initData: p.toString(), ...data }) })).json(); if (r.error && /секунду|занят/.test(r.error)) { await sleep(300); continue; } return r; }
-};
-test.before(async () => { proc = spawn(process.execPath, ['--require', './tests/clock.cjs', 'dev/server.mjs'], { cwd: new URL('../', import.meta.url), env: { ...process.env, PORT: String(port), MM_WAIT_MS: '6500', BOT_USERNAME: 'RoyalSpinTestBot' }, stdio: ['ignore', 'pipe', 'inherit'] }); await once(proc.stdout, 'data'); });
-test.after(() => proc.kill());
-
-test('Реферальная ссылка: имя бота есть, приглашённый виден в списке', async () => {
-  const a = await call(301, 'me'); assert.equal(a.cfg.bot, 'RoyalSpinTestBot');
-  const b = await call(302, 'me', {}, 301); assert.equal(b.me.balance, 1000 + a.cfg.refBonus);
-  const l = await call(301, 'ref_list'); assert.equal(l.refs.length, 1); assert.equal(l.refs[0].id, '302'); assert.equal(l.earn, a.cfg.refBonus); assert.equal(l.bot, 'RoyalSpinTestBot');
-  assert.equal((await call(301, 'me')).me.refs, 1);
-});
-
-test('Вызов другу: встречная ставка меньше, согласие, старт мин «экран пополам»', async () => {
-  // 301 и 302 друзья после реферала
-  const t0 = (await call(302, 'of_poll')).now; assert((await call(302, 'of_poll', { since: t0 })).same, 'лёгкий опрос без изменений');
-  let r = await call(301, 'of_send', { game: 'mines', bet: 800, friend: '302' }); assert.equal(r.offer.status, 'open');
-  assert(!(await call(302, 'of_poll', { since: t0 })).same, 'после вызова опрос видит изменения');
-  const id = r.offer.id;
-  let p2 = await call(302, 'of_poll'); const inc = p2.offers.find(o => o.id === id); assert(inc && inc.myTurn);
-  assert((await call(302, 'of_counter', { id, bet: 900 })).error, 'больше нельзя');
-  r = await call(302, 'of_counter', { id, bet: 300 }); assert.equal(r.offer.bet, 300); assert.equal(r.offer.myTurn, false);
-  assert((await call(302, 'of_accept', { id })).error, 'сам себе не принимает');
-  const before = (await call(301, 'me')).me.balance;
-  r = await call(301, 'of_accept', { id }); assert.equal(r.offer.status, 'started'); assert.equal(r.offer.start.kind, 'pv');
-  assert.equal(r.me.balance, before - 300);
-  const pid = r.offer.start.id;
-  // играют оба: открывают клетки и останавливаются
-  for (const u of [301, 302]) {
-    let v = (await call(u, 'pv_state', { id: pid })).pv; assert.equal(v.kind, 'run');
-    for (let i = 0; i < 25 && !v.me.done; i++) { if (v.me.open.length >= 2) { v = (await call(u, 'pv_act', { id: pid, act: 'stop' })).pv; break; } v = (await call(u, 'pv_act', { id: pid, act: 'open', inp: { i } })).pv; }
-    assert(v.me.done);
-  }
-  const fin = (await call(301, 'pv_state', { id: pid })).pv; assert.equal(fin.status, 'done'); assert(['a', 'b', 'draw'].includes(fin.w));
-  const s1 = (await call(301, 'me')).me.balance, s2 = (await call(302, 'me')).me.balance;
-  assert(s1 + s2 <= 2 * 2500 && s1 + s2 >= 2 * 2500 - 300 * 2, 'сумма с учётом комиссии');
-});
-
-test('Онлайн-поиск: никого нет — бот, дуэль раундами до конца', async () => {
-  await call(310, 'me');
-  let r = await call(310, 'of_find', { game: 'dice', bet: 50 }); assert(r.queued);
-  let st = null; for (let i = 0; i < 20 && !st; i++) { await sleep(400); const p = await call(310, 'of_poll'); st = p.offers.find(o => o.status === 'started'); }
-  assert(st && st.opp.bot); const id = st.start.id;
-  let v; for (let i = 0; i < 40; i++) { v = (await call(310, 'pv_state', { id })).pv; if (v.status === 'done') break; if (!v.r.cur.me) await call(310, 'pv_act', { id, act: 'roll' }); await sleep(700); }
-  assert.equal(v.status, 'done');
-});
-
-test('Онлайн-поиск двух людей с разными ставками: меньшая ставка уходит на согласование', async () => {
-  await call(321, 'me'); await call(322, 'me');
-  assert((await call(321, 'of_find', { game: 'rps', bet: 500 })).queued);
-  const r = await call(322, 'of_find', { game: 'rps', bet: 100 }); assert.equal(r.offer.status, 'open'); assert.equal(r.offer.bet, 100); assert.equal(r.offer.myTurn, false);
-  const p1 = await call(321, 'of_poll'); const o = p1.offers.find(x => x.id === r.offer.id); assert(o.myTurn);
-  const a = await call(321, 'of_accept', { id: o.id }); assert.equal(a.offer.start.kind, 'pv');
-  const id = a.offer.start.id; let v;
-  for (let i = 0; i < 30; i++) { for (const u of [321, 322]) { const s = (await call(u, 'pv_state', { id })).pv; v = s; if (s.status === 'done') break; if (!s.r.cur.me) await call(u, 'pv_act', { id, inp: { move: u === 321 ? 'r' : ['r', 'p', 's'][i % 3] } }); } if (v.status === 'done') break; }
-  assert.equal(v.status, 'done');
-});
-
-test('Все игры «экран пополам» с ботом доходят до конца', async () => {
-  const uid = 330; await call(uid, 'me');
-  for (const g of ['slots', 'roulette', 'wheel', 'plinko', 'card', 'flip', 'upgrader', 'hilo', 'chicken', 'blackjack', 'crash', 'sector']) {
-    await call(uid, 'of_cancel'); const q = await call(uid, 'of_find', { game: g, bet: 10 }); assert(q.queued, g + ' ' + JSON.stringify(q));
-    let st = null; for (let i = 0; i < 20 && !st; i++) { await sleep(300); st = (await call(uid, 'of_poll')).offers.find(o => o.status === 'started' && o.game === g); }
-    assert(st, 'нет старта ' + g); const id = st.start.id; let v;
-    for (let i = 0; i < 80; i++) {
-      v = (await call(uid, 'pv_state', { id })).pv || v; if (v.status === 'done') break;
-      if (v.kind === 'rounds' && !v.r.cur.me) await call(uid, 'pv_act', { id, inp: { side: 'heads', move: 'p', mult: 2 } });
-      else if (v.kind === 'run' && !v.me.done) {
-        const act = g === 'hilo' ? (v.me.steps >= 1 ? 'stop' : v.me.card <= 7 ? 'hi' : 'lo') : g === 'chicken' ? (v.me.steps >= 1 ? 'stop' : 'step') : g === 'blackjack' ? (v.me.total < 15 ? 'hit' : 'stand') : g === 'crash' ? 'cash' : 'stop';
-        await call(uid, 'pv_act', { id, act });
-      } else if (v.kind === 'turn' && v.rv.turn === 'me') await call(uid, 'pv_act', { id, act: 'pull' });
-      await sleep(350);
-    }
-    assert.equal(v.status, 'done', g);
-  }
-  const me = (await call(uid, 'me')).me; assert(Number.isInteger(me.balance) && me.balance >= 0);
-});
-
-test('Шахматы онлайн: с ботом через сервер, ход проверяется', async () => {
-  const uid = 340; await call(uid, 'me');
-  let r = await call(uid, 'bg_bot', { game: 'chess', bet: 10 }); assert.equal(r.bg.game, 'chess'); assert.equal(r.bg.st.b.length, 64);
-  const id = r.bg.id; assert((await call(uid, 'bg_move', { id, mv: { f: 52, t: 20 } })).error, 'нелегальный ход');
-  r = await call(uid, 'bg_move', { id, mv: { f: 52, t: 36 } }); assert.equal(r.bg.turn, 'a'); assert.equal(r.bg.st.w, true, 'бот ответил');
-  // ещё несколько ходов
-  for (let i = 0; i < 6 && r.bg.status === 'active'; i++) { const lg = r.bg.legal; const mv = lg[Math.floor(Math.random() * lg.length)]; r = await call(uid, 'bg_move', { id, mv: { f: Math.floor(mv / 64), t: mv % 64 } }); assert(!r.error, r.error); }
-  // поиск соперника онлайн и с другом работают через общий механизм
-  const q = await call(uid, 'of_find', { game: 'chess', bet: 10 }); assert(q.queued); await call(uid, 'of_cancel');
-  assert.equal(allMoves({ b: [...'rnbqkbnrpppppppp................................PPPPPPPPRNBQKBNR'], w: true, rights: 'KQkq', ep: -1, clock: 0 }).length, 20);
-});
-
-test('Русская рулетка соло: патроны 1–5, множитель растёт', async () => {
-  const uid = 350; await call(uid, 'me');
-  const r1 = await call(uid, 'sector', { bet: 10, bullets: 1 }), r5 = await call(uid, 'sector', { bet: 10, bullets: 5 });
-  assert.equal(r1.loaded.length, 1); assert.equal(r5.loaded.length, 5); assert(r5.mult > r1.mult); assert.equal(r1.fired, r1.loaded.includes(r1.chamber));
-});
-
-test('Дурак: вызов через встречную ставку стартует партию', async () => {
-  await call(360, 'me'); await call(361, 'me', {}, 360);
-  const o = (await call(360, 'of_send', { game: 'durak', bet: 100, friend: '361' })).offer;
-  const a = await call(361, 'of_accept', { id: o.id }); assert.equal(a.offer.start.kind, 'durak');
-  const d = await call(361, 'durak_state', { id: a.offer.start.id }); assert.equal(d.durak.status, 'active');
-});
+import {test,before,after} from 'node:test';import assert from 'node:assert/strict';import crypto from 'node:crypto';import {spawn} from 'node:child_process';import {once} from 'node:events';import {BG,BBS} from '../lib/board.js';
+const port=19653;let proc;before(async()=>{proc=spawn(process.execPath,['dev/server.mjs'],{cwd:new URL('../',import.meta.url),env:{...process.env,PORT:String(port)},stdio:['ignore','pipe','inherit']});await once(proc.stdout,'data')});after(()=>proc?.kill());
+async function call(id,action,data={}){const p=new URLSearchParams({auth_date:String(Math.floor(Date.now()/1000)),user:JSON.stringify({id,first_name:'Player'})});p.set('hash',crypto.createHmac('sha256',crypto.createHmac('sha256','WebAppData').update('dev:token').digest()).update([...p].map(([k,v])=>k+'='+v).sort().join('\n')).digest('hex'));return(await fetch(`http://localhost:${port}/api/game`,{method:'POST',body:JSON.stringify({action,initData:p.toString(),...data})})).json()}
+async function kv(...cmd){return(await(await fetch(`http://localhost:${port+1}`,{method:'POST',body:JSON.stringify(cmd)})).json()).result}async function get(k){return JSON.parse(await kv('GET',k))}async function store(k,v){await kv('SET',k,JSON.stringify(v))}async function friends(a,b){await call(a,'me');await call(b,'me');for(const [id,other] of [[a,b],[b,a]]){const u=await get('user:'+id);u.friends=[String(other)];u.notif={on:false};await store('user:'+id,u)}}
+test('Дуэль: два взноса по 100, чистые +100 / −100, ничья возвращает ставки',async()=>{for(const [a,b,hand] of [[310,311,'s'],[312,313,'r']]){await friends(a,b);await call(a,'duel_create',{friend:b,type:'rps',bet:100});const id=(await get('user:'+a)).mq.at(-1);await call(b,'duel_accept',{id});await call(a,'duel_move',{id,move:'r'});const out=await call(b,'duel_move',{id,move:hand});assert.equal(out.duel.paid,hand==='s'?200:100);assert.equal((await call(a,'me')).me.balance,hand==='s'?1100:1000);assert.equal(out.me.balance,hand==='s'?900:1000);assert((await call(b,'duel_move',{id,move:hand})).error)}});
+test('Плинко: точный средний возврат и рост разброса по всем 4096 путям',async()=>{const cfg=(await call(320,'me')).cfg;let prev=-1;for(const risk of ['low','mid','high']){let total=0,variance=0;for(let seq=0;seq<4096;seq++){const n=seq.toString(2).replace(/0/g,'').length,c=Math.round(100*cfg.plinko[risk][n]);total+=c;variance+=(c-100)**2}assert.equal(total,409600);assert(variance>prev);prev=variance;const old=(await call(320,'me')).me.balance,r=await call(320,'plinko',{risk,bet:11});assert.equal(r.slot,r.path.reduce((a,b)=>a+b));assert.equal(r.mult,cfg.plinko[risk][r.slot]);assert([Math.floor(11*r.mult),Math.ceil(11*r.mult)].includes(r.win));assert.equal(r.me.balance,old-11+r.win)}});
+test('Дурак: бот взял — следующим атакует тот же игрок, после отбоя — другой',async()=>{await call(330,'me');const {durakId:id}=await call(330,'durak_bot',{bet:100,variant:'throw'});const k='durak:'+id;let m=await get(k);Object.assign(m,{att:'a',turn:'b',phase:'defend',hands:{a:[4,5,6],b:[1,2,3]},trump:3,table:[[8,null]],taking:false,limit:3,botAt:0});await store(k,m);let r=await call(330,'durak_bot_tick',{id});assert.equal(r.durak.turn,'a');assert.equal(r.durak.att,'a');assert.deepEqual(r.durak.table,[]);m=await get(k);Object.assign(m,{att:'a',turn:'b',phase:'defend',hands:{a:[4,5,6],b:[1,2,3]},trump:3,table:[[0,null]],taking:false,limit:3,botAt:0});await store(k,m);r=await call(330,'durak_bot_tick',{id});assert.equal(r.durak.last,'Бито');assert.equal(r.durak.turn,'b')});
+test('Дурак: перевод равным рангом, запрет после отбоя и в подкидном',async()=>{await call(331,'me');const {durakId:id}=await call(331,'durak_bot',{bet:100,variant:'transfer'});const k='durak:'+id,m=await get(k);assert.equal(m.variant,'transfer');Object.assign(m,{att:'b',turn:'a',phase:'defend',hands:{a:[9,21,22],b:[1,2,3]},table:[[0,null]],taking:false,limit:3});await store(k,m);assert.deepEqual((await call(331,'durak_state',{id})).durak.legal.transfer,[9]);const move=()=>call(331,'durak_move',{id,mv:{k:'transfer',c:9}});let r=await move();assert.equal(r.durak.turn,'b');assert.equal(r.durak.table.length,2);m.variant='throw';await store(k,m);assert((await move()).error);m.variant='transfer';m.table.push([12,13]);await store(k,m);assert((await move()).error)});
+test('Блок Бласт: все новые фигуры, края, занятая клетка, очистка ряда и ход напарника',async()=>{assert.equal(BBS.length,19);for(let s=15;s<BBS.length;s++){const st=BG.coblast.init(3);st.pcs=[s,null,0];const w=Math.max(...BBS[s].map(p=>p[1]))+1,h=Math.max(...BBS[s].map(p=>p[0]))+1;const move={i:0,x:8-w,y:8-h},r=BG.coblast.apply(st,'a',move);assert.equal(r.st.bd.filter(Boolean).length,BBS[s].length);assert.throws(()=>BG.coblast.apply(st,'a',{...move,x:9-w}));st.bd[(move.y+BBS[s][0][0])*8+move.x+BBS[s][0][1]]=1;assert.throws(()=>BG.coblast.apply(st,'a',move))}const id=340;await call(id,'me');await call(id,'bb_start',{bet:100});const u=await get('user:'+id);u.bb.pcs=[0,15,16];u.bb.bd.fill(1,56,63);await store('user:'+id,u);let r=await call(id,'bb_move',{i:0,x:7,y:7});assert.equal(r.bb.sc,11);assert(r.bb.bd.every(v=>!v));r=await call(id,'bg_bot',{game:'coblast',bet:10});const gid=r.bg.id,rev=r.bg.rev;r=await call(id,'bg_move',{id:gid,rev,mv:{i:0,x:0,y:0}});assert(r.bg.rev>=3);assert((await call(id,'bg_move',{id:gid,rev,mv:{i:2,x:3,y:3}})).error)});
+test('Мины с ботом: скрытые мины, совместный проигрыш, возврат до открытия',async()=>{const id=350;await call(id,'me');let r=await call(id,'bg_bot',{game:'comines',bet:100,opt:5});const gid=r.bg.id;assert.equal(r.bg.st.cnt,5);assert.equal(r.bg.st.mines,undefined);const m=await get('bg:'+gid);r=await call(id,'bg_move',{id:gid,mv:{i:m.st.mines[0]}});assert.equal(r.bg.pay,0);assert.equal(r.bg.status,'done');assert.equal(r.me.balance,900);r=await call(id,'bg_bot',{game:'comines',bet:100});r=await call(id,'bg_cash',{id:r.bg.id});assert.equal(r.bg.pay,100);assert.equal(r.me.balance,900)});
+test('Краш: онлайн-пара, два подтверждения, общий банк, запрет повторного начисления',async()=>{const a=360,b=361;await call(a,'me');await call(b,'me');assert((await call(a,'mm_join',{game:'cocrash',bet:100})).queued);const id=(await call(b,'mm_join',{game:'cocrash',bet:100})).matched;assert.equal((await call(a,'mm_state')).matched,id);const ready=(n)=>call(n,'bg_move',{id,mv:{k:'ready'}});let r=await ready(a);assert.equal(r.bg.st.start,0);assert((await call(a,'bg_cash',{id})).error);r=await ready(b);assert(r.bg.st.start>Date.now());assert(!('cp' in r.bg.st));assert((await ready(b)).error);const m=await get('bg:'+id);m.st.start=Date.now()-2500;m.st.cp=10;await store('bg:'+id,m);r=await call(a,'bg_cash',{id});assert(r.bg.pay>=139);assert.equal(r.me.balance,900+r.bg.pay);assert.equal((await call(b,'me')).me.balance,r.me.balance);assert((await call(b,'bg_cash',{id})).error)});
+test('Краш с другом и ботом: отмена до старта и авария после отсчёта',async()=>{await friends(370,371);let r=await call(370,'bg_invite',{friend:371,game:'cocrash',bet:100});let id=r.bg.id;await call(371,'bg_accept',{id});await call(370,'bg_resign',{id});assert.equal((await call(371,'me')).me.balance,1000);r=await call(370,'bg_bot',{game:'cocrash',bet:100});id=r.bg.id;r=await call(370,'bg_move',{id,mv:{k:'ready'}});assert.deepEqual(r.bg.st.ready,{a:true,b:true});const m=await get('bg:'+id);m.st.start=Date.now()-5000;m.st.cp=1;await store('bg:'+id,m);r=await call(370,'bg_state',{id,flight:true});assert.equal(r.bg.pay,0);assert.equal(r.bg.status,'done');assert.equal(r.me.balance,900)});
+test('Апгрейдер: цель участника сохраняется при игре с ботом и при онлайн-подборе',async()=>{await call(380,'me');await call(381,'me');let r=await call(380,'duel_bot',{type:'upgrader',move:5,bet:10});assert.equal(r.duel.res.a.mult,5);await call(380,'dm_join',{type:'upgrader',move:3,bet:10});r=await call(381,'dm_join',{type:'upgrader',move:1.5,bet:10});assert.equal(r.duel.res.a.mult,3);assert.equal(r.duel.res.b.mult,1.5)});
